@@ -11,7 +11,7 @@
 import { S, app, registrarTela, ir, render, rodape, toast, recarregar,
          voltarPara } from './core.js';
 import { Store } from './store.js';
-import { esc, dataCompleta } from './util.js';
+import { esc, dataCompleta, selo, ocupado } from './util.js';
 import { escolha } from './escolha.js';
 import { itemHTML } from './telas-comum.js';
 
@@ -78,7 +78,7 @@ registrarTela('auditoria', () => {
 
     ${a.linhas.length && !a.fim
       ? `<button class="btn ghost" ${a.carregando ? 'disabled' : ''}
-           onclick="app.verAuditoria(true)">${a.carregando ? 'Carregando…' : 'Ver mais'}</button>`
+           onclick="app.verAuditoria(true)">${a.carregando ? ocupado('Carregando…') : 'Ver mais'}</button>`
       : ''}
 
     <p class="fs11 muted" style="margin:0">
@@ -88,7 +88,7 @@ registrarTela('auditoria', () => {
 });
 
 const carregando = () =>
-  `<div class="empty"><div class="big">Carregando…</div></div>`;
+  `<div class="empty carregando">${selo('girando')}<div class="big">Carregando…</div></div>`;
 
 function linha(l){
   const d = new Date(l.quando);

@@ -34,10 +34,25 @@
     <div id="faixa"></div>
     <div id="chrome"></div>
     <div class="scroll" id="scroll">
-      <!-- Fica atrás do conteúdo: aparece no vão que se abre quando a tela desce. -->
-      <div id="puxar" class="puxar" aria-hidden="true"><span class="roda"></span></div>
+      <!-- Fica atrás do conteúdo: aparece no vão que se abre quando a tela desce.
+           Vazio de propósito: quem desenha o selo aqui dentro é puxar.js, para o
+           desenho da marca viver num lugar só (util.js). -->
+      <div id="puxar" class="puxar" aria-hidden="true"></div>
       <div class="pad" id="view">
-        <div class="empty"><div class="big">Carregando…</div></div>
+        <!-- A primeira pintura, antes de qualquer JavaScript: o selo já gira aqui,
+             porque numa rede ruim este é o único quadro que a pessoa vê por segundos.
+
+             É a ÚNICA cópia do desenho fora de util.js, e existe porque nada daqui
+             pode depender de módulo carregado. Um teste de nó compara este bloco com o
+             que `selo('girando')` gera: se os anéis mudarem lá e não aqui, a suíte
+             reprova. -->
+        <div class="empty carregando">
+          <svg class="seal girando" viewBox="0 0 40 40" aria-hidden="true">
+  <circle cx="20" cy="20" r="7.6" fill="var(--mint)"/>
+  <g class="an0"><circle cx="20" cy="20" r="18" fill="none" stroke="var(--fg)" stroke-width="2.3" stroke-linecap="round" stroke-dasharray="101 14" transform="rotate(-28 20 20)"/></g><g class="an1"><circle cx="20" cy="20" r="15.2" fill="none" stroke="var(--coral)" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="84 12" transform="rotate(46 20 20)"/></g><g class="an2"><circle cx="20" cy="20" r="12.4" fill="none" stroke="var(--gold)" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="68 10" transform="rotate(142 20 20)"/></g><g class="an3"><circle cx="20" cy="20" r="9.8" fill="none" stroke="var(--teal)" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="54 8" transform="rotate(-104 20 20)"/></g>
+</svg>
+          <div class="big">Carregando…</div>
+        </div>
       </div>
     </div>
     <div id="tabs"></div>

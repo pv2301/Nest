@@ -23,6 +23,7 @@
    então este é o único que existe e não há dois a disputar. */
 
 import { S, recarregar } from './core.js';
+import { selo } from './util.js';
 
 const FOLGA  = 10;    /* antes disto é toque, não arrasto — como Android e iOS */
 const LIMITE = 56;    /* a partir daqui, soltar atualiza */
@@ -41,6 +42,14 @@ const mover = px => {
 
 function comecar(e){
   if(ocupado || !S.conta || e.touches.length !== 1) return;
+  /* Com a tabela em tela cheia aberta, não. Ela cobre a janela inteira, e o dedo que
+     arrasta ali está arrastando a tabela — não a tela que ficou embaixo.
+
+     Na prática o toque nem chega aqui, porque o painel é irmão de `.app` e o evento
+     não sobe até o rolador. Mas isso é acidente de empilhamento, não decisão: basta um
+     layout mudar para o app voltar a atualizar por trás de um painel aberto. A regra
+     fica escrita. */
+  if(S.heatCheio) return;
   /* Só do topo: no meio da lista o arrasto para baixo é rolagem, não atualização. */
   if(caixa.scrollTop > 0) return;
   inicioY = e.touches[0].clientY;
@@ -74,9 +83,11 @@ async function soltar(){
   ocupado = true;
   mover(LIMITE);
   marca.classList.add('girando-ativo');
+  girarSelo(true);
   try { await recarregar({ silencioso:true }); }
   finally {
     marca.classList.remove('girando-ativo');
+    girarSelo(false);
     ocupado = false;
     mover(0);
     /* render() do recarregar troca o HTML de #view; a transformação mora em #view,
@@ -90,12 +101,24 @@ function cancelar(){
   mover(0);
 }
 
+/* O indicador é o selo da escola, e quem o desenha é este arquivo — não o
+   index.html — para o desenho da marca viver num lugar só, em util.js.
+
+   O giro é ligado na classe do próprio `<svg>`, e não num ancestral: assim a mesma
+   regra de CSS serve o selo onde quer que ele apareça girando, sem um seletor por
+   contexto. */
+const girarSelo = ligado => {
+  const s = marca && marca.querySelector('.seal');
+  if(s) s.classList.toggle('girando', ligado);
+};
+
 /** Liga o gesto. Chamado uma vez, na partida do app. */
 export function ligarPuxar(){
   caixa = document.getElementById('scroll');
   conteudo = document.getElementById('view');
   marca = document.getElementById('puxar');
   if(!caixa || !conteudo || !marca) return;
+  marca.innerHTML = selo();
   caixa.addEventListener('touchstart', comecar, { passive:true });
   caixa.addEventListener('touchmove', arrastar, { passive:false });
   caixa.addEventListener('touchend', soltar);

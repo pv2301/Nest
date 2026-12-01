@@ -5,7 +5,7 @@
 import { S, app, registrarTela, ir, voltar, toast, render, autenticar, rodape } from './core.js';
 import { Store } from './store.js';
 import {
-  esc, RINGBG, SEAL, ICON, svgIc,
+  esc, RINGBG, SEAL, ocupado, ICON, svgIc,
   validaLogin, validaSenha, requisitosSenha, normalizaLogin, sugereLogin, senhaTemporaria,
   criptoDisponivel, soData
 } from './util.js';
@@ -64,7 +64,7 @@ registrarTela('entrar', () => `
           <label for="f-senha">Senha</label>
           <input class="input" id="f-senha" type="password" autocomplete="current-password">
         </div>
-        <button class="btn" type="submit" ${S.ocupado ? 'disabled' : ''}>${S.ocupado ? 'Entrando…' : 'Entrar'}</button>
+        <button class="btn" type="submit" ${S.ocupado ? 'disabled' : ''}>${S.ocupado ? ocupado('Entrando…') : 'Entrar'}</button>
         <button class="btn ghost sm" type="button" style="width:100%" onclick="app.voltar()">Voltar</button>
       </form>
       <button class="btn ghost sm" type="button" style="width:100%"
@@ -144,7 +144,7 @@ registrarTela('criar', () => {
               aoEscolher:v => { n.turma = n.turma === v ? '' : v; } })
           : `<p class="sec-label">Turma</p>
              <p class="fs12 muted" style="margin:0">A gestão definirá sua turma.</p>`}
-        <button class="btn" type="submit" ${S.ocupado ? 'disabled' : ''}>${S.ocupado ? 'Enviando…' : 'Enviar para aprovação'}</button>
+        <button class="btn" type="submit" ${S.ocupado ? 'disabled' : ''}>${S.ocupado ? ocupado('Enviando…') : 'Enviar para aprovação'}</button>
         <button class="btn ghost sm" type="button" style="width:100%" onclick="app.voltar()">Voltar</button>
       </form>
       ${rodape()}
@@ -278,7 +278,7 @@ registrarTela('configurar', () => `
           <input class="input" id="g-codigo" autocomplete="off">
           <p class="hint">Definido no servidor, em CODIGO_CONFIG.</p>
         </div>` : ''}
-        <button class="btn" type="submit" ${S.ocupado ? 'disabled' : ''}>${S.ocupado ? 'Criando…' : 'Criar conta de gestão'}</button>
+        <button class="btn" type="submit" ${S.ocupado ? 'disabled' : ''}>${S.ocupado ? ocupado('Criando…') : 'Criar conta de gestão'}</button>
       </form>
       ${rodape()}
     </div>
@@ -496,7 +496,7 @@ registrarTela('recuperar', () => `
           <input class="input" id="r-senha2" type="password" autocomplete="new-password">
         </div>
         <button class="btn" type="submit" ${S.ocupado ? 'disabled' : ''}>${
-          S.ocupado ? 'Trocando…' : 'Trocar a senha'}</button>
+          S.ocupado ? ocupado('Trocando…') : 'Trocar a senha'}</button>
         <button class="btn ghost sm" type="button" style="width:100%"
           onclick="app.ir('entrar')">Voltar</button>
       </form>

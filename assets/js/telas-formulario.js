@@ -9,7 +9,7 @@ import { S, app, registrarTela, ir, toast, render, rodape, otimista, aluno,
 import { Store } from './store.js';
 import { escolha } from './escolha.js';
 import { montarDestinos, paraCadeia, oQueFalta, podeCorrigir } from './regras.mjs';
-import { esc, quandoLegivel, agoraHora, iniciais, novoId } from './util.js';
+import { esc, quandoLegivel, agoraHora, iniciais, novoId, ocupado } from './util.js';
 import { tituloNome } from './nomes.mjs';
 import { CONFIG } from '../../config.js';
 import { CATS, OUTRO, EXEMPLOS, LOCAIS, PROVIDENCIAS, CONDICOES, REGIOES,
@@ -410,7 +410,7 @@ registrarTela('rapido', () => {
     <div><p class="sec-label">4 · Gravidade</p>${sevPicker()}</div>
     ${campoDescricao('r-desc')}
     <button class="btn" ${S.salvando ? 'disabled' : ''} onclick="app.tentarEnviar()">${
-      S.salvando ? 'Enviando…' : S.editando ? 'Salvar correção' : 'Enviar registro'}</button>
+      S.salvando ? ocupado('Enviando…') : S.editando ? 'Salvar correção' : 'Enviar registro'}</button>
   </div>`;
 });
 
@@ -494,7 +494,7 @@ registrarTela('wizard', () => {
           <div class="body"><b class="fs13">${esc(n.q)}</b><div class="fs11 muted">${esc(n.p)}</div></div></div>`).join('')}</div></div>
 
       <button class="btn" id="btn-enviar" ${S.salvando ? 'disabled' : ''} onclick="app.tentarEnviar()">${
-        S.salvando ? 'Enviando…' : S.editando ? 'Salvar correção' : 'Enviar registro'}</button>
+        S.salvando ? ocupado('Enviando…') : S.editando ? 'Salvar correção' : 'Enviar registro'}</button>
     </div>`;
   }
 

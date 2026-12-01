@@ -3,7 +3,7 @@
 
 import { CONFIG } from '../../config.js';
 import { Store, perfil, temFuncao } from './store.js';
-import { esc, SEAL, ICON, svgIc, confRodape, iniciais } from './util.js';
+import { esc, SEAL, selo, ocupado, ICON, svgIc, confRodape, iniciais } from './util.js';
 import { quemVe, aguardaCiencia } from './regras.mjs';
 
 export { temFuncao };
@@ -381,7 +381,7 @@ function barraSuperior(){
      rodando: enquanto o app busca dados do servidor ou grava. Nunca por enfeite, senão
      ela passaria a mentir que o app está trabalhando. */
   const trabalhando = S.sincronizando || S.salvando;
-  return `<div class="appbar">${esquerda}${titulo}<div class="marca${trabalhando ? ' trabalhando' : ''}">${SEAL}</div></div>`
+  return `<div class="appbar">${esquerda}${titulo}<div class="marca">${trabalhando ? selo('girando') : SEAL}</div></div>`
        + (S.tela === 'wizard' ? `<div class="steps">${[1,2,3,4].map(i=>`<i class="${i<=S.passo?'on':''}"></i>`).join('')}</div>` : '');
 }
 
@@ -394,8 +394,8 @@ function barraInferior(){
 
 function faixaModo(){
   /* Com ~2,5s de servidor, sem aviso o app parece travado. */
-  if(S.salvando)      return `<div class="modebar trabalho"><span class="girando"></span>Salvando…</div>`;
-  if(S.sincronizando) return `<div class="modebar trabalho"><span class="girando"></span>Atualizando…</div>`;
+  if(S.salvando)      return `<div class="modebar trabalho">${ocupado('Salvando…')}</div>`;
+  if(S.sincronizando) return `<div class="modebar trabalho">${ocupado('Atualizando…')}</div>`;
   if(S.modo === 'api') return '';
   return `<div class="modebar">Modo local · dados só neste aparelho</div>`;
 }
