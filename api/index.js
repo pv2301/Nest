@@ -4,7 +4,7 @@
 
 const { consultar, uma, todas, registrar } = require('./_db');
 const A = require('./_auth');
-const { podeVer } = require('./foto');
+const { podeVer, listarDe, ajustarAnexo } = require('./foto');
 
 /* As regras moram num módulo só, compartilhado com o navegador. É ESM e isto aqui é
    CommonJS, então entra por import dinâmico, cacheado na primeira vez. */
@@ -47,7 +47,13 @@ async function ocorrenciasDe(eu){
   const linhas = await todas('SELECT dados FROM ocorrencias ORDER BY criado_em DESC');
   /* Removido não sai daqui: filtrar só na tela deixaria o registro chegar ao
      navegador de quem não deve mais vê-lo. */
-  return linhas.map(l => l.dados).filter(o => o && !o.removido && quemVe(eu, o));
+  const vistos = linhas.map(l => l.dados).filter(o => o && !o.removido && quemVe(eu, o));
+  /* As imagens vêm da tabela de anexos, nunca do JSON do registro: é a tabela que
+     sabe o que ainda existe depois da retenção, e é ela que diz de qual criança é
+     cada imagem — coisa que o relatório precisa para não mostrar à família a imagem
+     de outra criança. */
+  const fotos = await listarDe(vistos.map(o => o.id));
+  return vistos.map(o => ({ ...o, fotos: fotos[o.id] || [] }));
 }
 
 async function diretorio(){
@@ -401,6 +407,8 @@ const ACOES_ROTULO = {
   confirma_citacao:'Confirmou de quem era um nome citado',
   remove_ocorrencia:'Removeu registro', restaura_ocorrencia:'Restaurou registro',
   anexa_foto:'Anexou foto', ve_foto:'Abriu uma foto', remove_foto:'Removeu foto',
+  visibilidade_foto:'Mudou a exibição de uma imagem',
+  preserva_foto:'Mudou a preservação de um anexo',
   retencao_foto:'Foto apagada pela retenção', limpeza_diaria:'Limpeza diária',
   demo_carregada:'Carregou a demonstração', demo_limpa:'Limpou a demonstração'
 };
@@ -531,6 +539,13 @@ async function salvarOcorrencia(eu, d){
     throw new ErroApi('Já existe um registro com este número. Tente enviar de novo.',
       'id_ocupado', 409);
 
+  /* A lista de imagens é do servidor: ela é montada da tabela de anexos a cada
+     leitura. Chega de volta aqui porque o cliente devolve o registro inteiro, e
+     gravá-la dentro de `dados` criaria uma segunda verdade — bastaria um cliente
+     afirmar que a imagem é de outra criança para o comunicado da família deixar de
+     bloqueá-la. */
+  delete oc.fotos;
+
   /* O servidor exigia só que existisse um id: um registro sem categoria, sem criança
      ou sem descrição era gravado do mesmo jeito, e só a tela impedia. A mesma
      oQueFalta que o formulário usa roda aqui — uma regra, dois lados, como quemVe e
@@ -538,9 +553,12 @@ async function salvarOcorrencia(eu, d){
 
      A tela guarda o informante dentro de um objeto; a regra o espera solto. É a
      única diferença de forma entre o rascunho e o registro gravado. */
+  /* `novo` aqui é `!existe`, e não o aviso que o cliente manda: o aviso serve para
+     recusar um id já ocupado, e um cliente que o omitisse escaparia da regra do local.
+     Quem sabe se o registro está nascendo é o banco. */
   const { oQueFalta } = await regras();
   const falta = oQueFalta({ ...oc, informanteNome: (oc.informante || {}).nome },
-    { pendentes: (await citacoesPendentesNoServidor(oc)).length });
+    { pendentes: (await citacoesPendentesNoServidor(oc)).length, novo: !existe });
   if(falta.length)
     throw new ErroApi('Registro incompleto: ' + falta.map(f => f.texto).join('; ') + '.',
       'incompleto', 422);
@@ -725,6 +743,7 @@ async function despachar(acao, dados, req, res){
     case 'turmas':           return (await todas('SELECT * FROM turmas ORDER BY nome')).map(turmaPublica);
     case 'ocorrencias':      return ocorrenciasDe(await A.exigeSessao(req));
     case 'salvarOcorrencia': return salvarOcorrencia(await A.exigeSessao(req), dados);
+    case 'ajustarAnexo':     return ajustarAnexo(await A.exigeSessao(req), dados);
     case 'salvarAluno':      return salvarAluno(await A.exigeSessao(req), dados);
     case 'removerAluno':     return removerAluno(await A.exigeGestao(req), dados);
     case 'removerOcorrencia':   return removerOcorrencia(await A.exigeGestao(req), dados);

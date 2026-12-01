@@ -190,8 +190,9 @@ function corpoPainel(){
    da tela. Dá para arrastar, mas arrastar derrota o propósito de um mapa de calor,
    que existe para se ver o padrão de uma vez.
 
-   Em tela cheia, girada no retrato, a mesma tabela cabe inteira — e aí mostra TODOS
-   os locais, porque o corte nos 6 era falta de espaço, não escolha. */
+   Em tela cheia a mesma tabela cabe melhor, porque a célula é dimensionada pela área
+   disponível — e aí mostra TODOS os locais, porque o corte nos 6 era falta de espaço,
+   não escolha. (Ela já girou o palco no retrato; não gira mais.) */
 
 /** A grade, desenhada igual nos dois lugares. Só os tamanhos mudam.
 

@@ -35,10 +35,23 @@ export const ICON = {
 /* Anéis abertos e desencontrados, como os traços à mão da logo.
    Em tamanho pequeno a letra manual vira borrão, por isso o selo é só de anéis. */
 const RINGS = [[18,'var(--fg)',2.3,'101 14',-28],[15.2,'var(--coral)',2.6,'84 12',46],[12.4,'var(--gold)',2.4,'68 10',142],[9.8,'var(--teal)',2.6,'54 8',-104]];
-export const SEAL = `<svg class="seal" viewBox="0 0 40 40" aria-hidden="true">
+/** O selo da escola, parado ou girando.
+
+    Cada anel vive dentro de um `<g>` próprio, e é o `<g>` que gira. Tem de ser assim:
+    o anel já carrega um `transform="rotate(...)"` seu, que é o que desencontra as
+    aberturas, e animar o transform do próprio círculo apagaria esse ângulo. O `<g>`
+    não tem transform nenhum, então gira limpo — e o `scale` que o estado "pronto" do
+    puxar põe no `<svg>` também não briga com nada.
+
+    Foi essa exata armadilha que deixou a roda do puxar passar anos sem girar: o quadro
+    `gira` define só o `to`, e o `from` implícito vinha do `scale(1.12)` em vigor. O CSS
+    dizia "animation: gira" e o que se via era a roda encolhendo. */
+export const selo = (extra = '') => `<svg class="seal${extra ? ' ' + extra : ''}" viewBox="0 0 40 40" aria-hidden="true">
   <circle cx="20" cy="20" r="7.6" fill="var(--mint)"/>
-  ${RINGS.map(([r,c,w,d,rot])=>`<circle cx="20" cy="20" r="${r}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${d}" transform="rotate(${rot} 20 20)"/>`).join('')}
+  ${RINGS.map(([r,c,w,d,rot], i)=>`<g class="an${i}"><circle cx="20" cy="20" r="${r}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${d}" transform="rotate(${rot} 20 20)"/></g>`).join('')}
 </svg>`;
+
+export const SEAL = selo();
 
 export const RINGBG = `<svg viewBox="0 0 200 200" aria-hidden="true">
   ${[[92,'var(--coral)',3.4,'500 70',-24],[78,'var(--gold)',3.2,'420 60',58],[64,'var(--teal)',3.4,'340 48',158],[50,'var(--mint)',3.2,'270 40',-96]]
@@ -229,6 +242,14 @@ export function novoCodigoRecuperacao(){
     mais, minúscula, hífen esquecido. Tudo isso é a mesma chave. */
 export const normalizaCodigo = v =>
   String(v || '').toUpperCase().replace(/[^0-9A-HJ-NP-Z]/g, '');
+
+/** Rótulo de um controle em estado ocupado: o selo girando antes do texto.
+
+    Existe porque "Entrando…" num botão desabilitado não mostra nada acontecendo — e
+    nas telas de entrada, cadastro e troca de senha não há barra superior nem faixa de
+    modo, então era o único retorno que a pessoa tinha enquanto a rede ia e voltava.
+    `.btn` já é flex com gap, então o selo se alinha sozinho. */
+export const ocupado = texto => `${selo('girando')}${esc(texto)}`;
 
 export const agoraHora = () => new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
 export const agoraData = () => new Date().toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});

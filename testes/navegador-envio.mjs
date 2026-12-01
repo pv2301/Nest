@@ -29,6 +29,9 @@ async function preencher(p){
   await p.evaluate(()=>{ const o=document.querySelector('#ops-kids [role=option]'); if(o) o.click(); });
   await p.waitForTimeout(600);
   await p.evaluate(()=>app.escolherLista('papel-0','Sofreu')); await p.waitForTimeout(400);
+  /* Onde aconteceu entrou no modo rápido, e é obrigatório ao criar: sem ele todo
+     registro rápido caía na linha "Não informado" da tabela que a gestão usa. */
+  await p.evaluate(()=>app.escolherLista('local','Pátio externo')); await p.waitForTimeout(400);
   await p.evaluate(t => { const x = document.getElementById('r-desc');
     x.value = t; x.dispatchEvent(new Event('input', { bubbles:true })); }, NARRATIVA);
   await p.waitForTimeout(400);

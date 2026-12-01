@@ -65,6 +65,21 @@ async function enviar(req, res){
   if(!ocorrenciaId) throw new ErroApi('Informe a ocorrência.', 'dados');
   if(!await podeVer(eu, ocorrenciaId)) throw new ErroApi('Sem acesso a esta ocorrência.', 'permissao', 403);
 
+  /* De qual criança é esta imagem. Vazio é a foto do ocorrido.
+
+     Conferido aqui, e não só na tela: quem decide o que o relatório esconde é a
+     criança a que a imagem está presa, e uma imagem marcada com uma criança que o
+     registro não envolve seria uma imagem que a regra do comunicado da família não
+     saberia bloquear. Mesmo motivo de a cadeia de ciência ser recalculada no
+     servidor — não é o cliente que define o que protege dado de criança. */
+  const kid = String(req.query?.crianca || '');
+  if(kid){
+    const linha = await uma('SELECT dados FROM ocorrencias WHERE id=$1', [ocorrenciaId]);
+    const envolvidos = ((linha && linha.dados) || {}).envolvidos || [];
+    if(!envolvidos.some(e => e && e.kid === kid))
+      throw new ErroApi('Esta criança não está no registro.', 'dados', 422);
+  }
+
   const tipo = String(req.headers['content-type'] || '').split(';')[0].trim();
   if(!TIPOS.has(tipo)) throw new ErroApi('Envie uma imagem JPEG, PNG ou WebP.', 'tipo', 415);
 
@@ -86,11 +101,89 @@ async function enviar(req, res){
   const dias = await diasRetencao();
   const expira = new Date(Date.now() + dias * 864e5);
   await consultar(
-    `INSERT INTO anexos (id, ocorrencia_id, caminho, url, expira_em) VALUES ($1,$2,$3,$4,$5)`,
-    [id, ocorrenciaId, salvo.pathname || caminho, salvo.url, expira]);
+    `INSERT INTO anexos (id, ocorrencia_id, caminho, url, expira_em, kid)
+     VALUES ($1,$2,$3,$4,$5,$6)`,
+    [id, ocorrenciaId, salvo.pathname || caminho, salvo.url, expira, kid]);
 
   await registrar(eu.login, 'anexa_foto', ocorrenciaId);
-  return { id, expiraEm: expira.toISOString(), dias };
+  return { id, kid, expiraEm: expira.toISOString(), dias,
+           noRegistro:true, noRelatorio:false };
+}
+
+/** Os anexos de cada registro, na forma que as telas usam.
+
+    Sem a URL do blob: a imagem sai sempre por `servir`, que confere a sessão, confere
+    o acesso àquele registro e registra a leitura no log. Entregar a URL aqui
+    desmontaria as três coisas de uma vez.
+
+    Vem do banco, e não do JSON da ocorrência, porque é o banco que sabe o que ainda
+    existe: quando a retenção apaga um anexo, a lista encolhe sozinha. */
+async function listarDe(ocorrenciaIds){
+  const ids = (ocorrenciaIds || []).filter(Boolean);
+  if(!ids.length) return {};
+  const linhas = await todas(
+    `SELECT id, ocorrencia_id, kid, mostrar_registro, mostrar_relatorio, preservado, expira_em
+       FROM anexos WHERE ocorrencia_id = ANY($1) ORDER BY criado_em, id`, [ids]);
+  const por = {};
+  for(const a of linhas){
+    (por[a.ocorrencia_id] = por[a.ocorrencia_id] || []).push({
+      id: a.id,
+      kid: a.kid || '',
+      noRegistro: a.mostrar_registro !== false,
+      noRelatorio: a.mostrar_relatorio === true,
+      preservado: a.preservado === true,
+      expiraEm: a.expira_em ? new Date(a.expira_em).toISOString() : null
+    });
+  }
+  return por;
+}
+
+/** Muda o que acontece com uma imagem: se ela aparece no registro, se aparece no
+    relatório, e se a gestão a tira da exclusão automática.
+
+    Exibir é de quem pode ver o registro, a mesma régua de quem pode anexar; não é
+    controle de acesso, é o que aparece de entrada para quem abrir o registro depois.
+    Preservar é só da gestão, porque estende a guarda de uma imagem de criança além do
+    prazo que a escola prometeu.
+
+    `preservado` vivia no JSON da ocorrência, e a retenção lê a coluna daqui: o botão
+    "Preservar anexo" mudava o texto da tela e a imagem saía na data de sempre. Agora
+    escreve onde o expurgo olha. */
+async function ajustarAnexo(eu, d){
+  const id = String((d && d.id) || '');
+  const anexo = await uma('SELECT ocorrencia_id FROM anexos WHERE id=$1', [id]);
+  if(!anexo) throw new ErroApi('Anexo não encontrado ou já removido pela retenção.', 'inexistente', 404);
+  if(!await podeVer(eu, anexo.ocorrencia_id))
+    throw new ErroApi('Sem acesso a este anexo.', 'permissao', 403);
+
+  /* Os nomes de coluna são literais daqui, nunca do pedido: o que vem de fora são só
+     os valores, e eles vão por parâmetro. */
+  const campos = [], valores = [];
+  if(d.noRegistro !== undefined){ campos.push('mostrar_registro'); valores.push(!!d.noRegistro); }
+  if(d.noRelatorio !== undefined){ campos.push('mostrar_relatorio'); valores.push(!!d.noRelatorio); }
+  if(d.preservado !== undefined){
+    if(eu.papel !== 'gestao')
+      throw new ErroApi('Só a gestão preserva um anexo.', 'permissao', 403);
+    campos.push('preservado'); valores.push(!!d.preservado);
+  }
+  if(!campos.length) throw new ErroApi('Nada a mudar.', 'dados');
+
+  await consultar(
+    `UPDATE anexos SET ${campos.map((c, i) => `${c}=$${i + 1}`).join(', ')}
+      WHERE id=$${campos.length + 1}`, [...valores, id]);
+
+  /* Duas linhas de auditoria quando são dois assuntos: esconder uma imagem e mantê-la
+     além do prazo são decisões diferentes, e quem lê o log precisa distingui-las. */
+  const onde = anexo.ocorrencia_id + ' ' + id;
+  const exibicao = campos.filter(c => c !== 'preservado');
+  if(exibicao.length)
+    await registrar(eu.login, 'visibilidade_foto',
+      onde + ' ' + exibicao.map(c => c + '=' + valores[campos.indexOf(c)]).join(' '));
+  if(campos.includes('preservado'))
+    await registrar(eu.login, 'preserva_foto',
+      onde + (valores[campos.indexOf('preservado')] ? ' fora da exclusão automática' : ' volta à retenção'));
+
+  return (await listarDe([anexo.ocorrencia_id]))[anexo.ocorrencia_id] || [];
 }
 
 async function servir(req, res){
@@ -130,6 +223,7 @@ async function expurgar(agora = new Date()){
   const vencidos = await todas(
     'SELECT * FROM anexos WHERE preservado = false AND expira_em < $1', [agora]);
   let apagados = 0;
+  const porRegistro = {};
   for(const a of vencidos){
     try {
       const { del } = obterBlob();
@@ -137,9 +231,29 @@ async function expurgar(agora = new Date()){
     } catch(e){ console.error('falha ao apagar blob', a.id, e); }
     await consultar('DELETE FROM anexos WHERE id=$1', [a.id]);
     await registrar(null, 'retencao_foto', a.ocorrencia_id + ' ' + a.id);
+    porRegistro[a.ocorrencia_id] = (porRegistro[a.ocorrencia_id] || 0) + 1;
     apagados++;
   }
+  for(const [id, quantas] of Object.entries(porRegistro)) await marcarPurgadas(id, quantas, agora);
   return apagados;
+}
+
+/** Diz ao registro que a retenção levou imagens dele, e quantas.
+
+    Faltava isto: o expurgo apagava o arquivo e a linha e deixava o registro afirmando
+    que tinha foto. A tela pedia uma imagem que não existia mais e desenhava um quadro
+    quebrado, sem explicação — o campo que explicaria era lido em três telas e nunca
+    escrito em lugar nenhum.
+
+    Guarda a data em ISO, não em texto já formatado: quem formata é o aparelho de quem
+    lê, no fuso de quem lê. */
+async function marcarPurgadas(ocorrenciaId, quantas, agora){
+  const linha = await uma('SELECT dados FROM ocorrencias WHERE id=$1', [ocorrenciaId]);
+  if(!linha) return;
+  const oc = linha.dados || {};
+  const antes = (oc.fotosPurgadas && Number(oc.fotosPurgadas.quantas)) || 0;
+  oc.fotosPurgadas = { em: agora.toISOString(), quantas: antes + quantas };
+  await consultar('UPDATE ocorrencias SET dados=$1 WHERE id=$2', [oc, ocorrenciaId]);
 }
 
 module.exports = async function handler(req, res){
@@ -163,3 +277,5 @@ module.exports.expurgar = expurgar;
 module.exports.podeVer = podeVer;
 module.exports.usarBlob = usarBlob;
 module.exports.diasRetencao = diasRetencao;
+module.exports.listarDe = listarDe;
+module.exports.ajustarAnexo = ajustarAnexo;

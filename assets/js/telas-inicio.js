@@ -56,6 +56,9 @@ app.iniciar = modo => {
                  quandoOpcao:'Agora', quandoISO:new Date().toISOString(),
                  local:'', localOutro:'', sev:0, presenciou:true,
                  informanteNome:'', informanteCanal:'', desc:'', prov:[], foto:false,
+                 /* Uma imagem por criança, mais a do ocorrido: o mapa é por id de
+                    criança, e a chave vazia é a foto do ocorrido. */
+                 fotos:{}, fotosExistentes:[],
                  cond:{}, lesao:{} };
   ir(modo === 'rapido' ? 'rapido' : 'wizard');
 };

@@ -43,14 +43,14 @@ export const DEMO_OCORRENCIAS = [
     autor:'Ana Paula Ribeiro', autorLogin:'ana.paula', autorPapel:'miss',
     envolvidos:[{kid:'c1',papel:'Sofreu',cond:'Permaneceu chorosa',lesao:'Mão direita'},{kid:'c2',papel:'Causou',cond:'Retornou às atividades',lesao:''}],
     desc:'Durante o brincar livre no pátio, Helena e Theo disputavam o mesmo balde de areia. Theo mordeu a mão direita de Helena. Separei as duas imediatamente e acolhi Helena, que chorou por cerca de três minutos.',
-    prov:['Intervenção imediata','Acolhimento','Higienização'], foto:true, fotoDias:90, presenciou:true,
+    prov:['Intervenção imediata','Acolhimento','Higienização'], foto:false, presenciou:true,
     chain:[{nivel:MC,st:'now'},{nivel:'Gestão',st:'wait'}], status:'aguarda_miss', prazo:'22h restantes' },
 
   { id:'0410', categoria:'Acidente', tipo:'Batida / colisão', sev:3, local:'Corredor', quandoISO:hLantes(0,9,5),
     autor:'Ana Paula Ribeiro', autorLogin:'ana.paula', autorPapel:'miss',
     envolvidos:[{kid:'c4',papel:'Sofreu',cond:'Relatou dor/desconforto',lesao:'Cabeça / rosto'}],
     desc:'Alice correu no corredor durante a transição para o parque e bateu a testa na quina da porta aberta. Apliquei compressa fria por cinco minutos. Formou-se marca avermelhada, sem corte.',
-    prov:['Primeiros cuidados','Acolhimento','Comunicação à coordenação'], foto:true, fotoDias:90, presenciou:true,
+    prov:['Primeiros cuidados','Acolhimento','Comunicação à coordenação'], foto:false, presenciou:true,
     chain:[{nivel:MC,st:'ok',quando:'Hoje, 09:22',parecer:'Confirmo o nível 3. Marca visível na testa — a família precisa saber ainda hoje.'},{nivel:'Gestão',st:'now'}],
     status:'aguarda_gestao', prazo:'3h restantes' },
 
@@ -66,8 +66,8 @@ export const DEMO_OCORRENCIAS = [
     autor:'Carolina Mendes', autorLogin:'carolina.mendes', autorPapel:'miss',
     envolvidos:[{kid:'c3',papel:'Sofreu',cond:'Relatou dor/desconforto',lesao:'Perna esquerda'}],
     desc:'Benício escorregou ao descer o escorregador e caiu sentado na areia. Relatou dor no joelho esquerdo. Apliquei compressa fria e observei a marcha nos minutos seguintes, sem alteração.',
-    prov:['Primeiros cuidados','Comunicação à coordenação','Observação posterior'], foto:true, fotoDias:89, presenciou:true,
-    chain:[{nivel:'Gestão',st:'ok',quando:'Ontem, 15:40',parecer:'Família comunicada no mesmo dia por telefone. Observar o joelho até sexta.'}],
+    prov:['Primeiros cuidados','Comunicação à coordenação','Observação posterior'], foto:false, presenciou:true,
+    chain:[{nivel:'Gestão',st:'ok',quando:'Ontem, 15:40',parecer:'Orientado observar o joelho até sexta e avisar se houver inchaço.'}],
     status:'acompanhamento', acomp:'Observar marcha por uma semana · Carolina Mendes' },
 
   { id:'0409', categoria:'Comportamento e emocional', tipo:'Choro intenso', sev:1, local:'Sala de aula', quandoISO:hLantes(1,8,12),
@@ -91,7 +91,7 @@ export const DEMO_OCORRENCIAS = [
     envolvidos:[{kid:'c1',papel:'Sofreu',cond:'Permaneceu chorosa',lesao:'Braço esquerdo'},{kid:'c2',papel:'Causou',cond:'Retornou às atividades',lesao:''}],
     desc:'Helena e Theo disputavam o mesmo carrinho no pátio, pouco antes do lanche. Theo mordeu o braço esquerdo de Helena, sem rompimento da pele. Higienizei o local e mediei a devolução do brinquedo.',
     prov:['Intervenção imediata','Higienização','Mediação do conflito'], foto:false, presenciou:true,
-    chain:[{nivel:'Gestão',st:'ok',quando:'11:10',parecer:'Família comunicada no mesmo dia. Terceiro episódio no mesmo horário.'}],
+    chain:[{nivel:'Gestão',st:'ok',quando:'11:10',parecer:'Terceiro episódio no mesmo horário. Rever a rotina antes do lanche.'}],
     status:'concluido' },
 
   { id:'0390', categoria:'Incidente', tipo:'Empurrão', sev:1, local:'Parque de areia', quandoISO:hLantes(16,10,50),

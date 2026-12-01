@@ -5,25 +5,63 @@ import { S, app, registrarTela, ir, rodape, otimista, filaDe, aluno,
          voltarPara } from './core.js';
 import { Store } from './store.js';
 import { podeCorrigir, RETENCAO_FOTO_DIAS } from './regras.mjs';
-import { esc, quandoLegivel, iniciais, ICON, svgIc } from './util.js';
+import { esc, quandoLegivel, soData, iniciais, ICON, svgIc } from './util.js';
 import { CONFIG } from '../../config.js';
 import { SEVL } from './vocabulario.js';
-import { localDe, quandoTexto, sevTag, statusPill, tipoDe, vazio } from './telas-comum.js';
+import { localDe, quandoDoisTextos, acompanhamento, sevTag, statusPill, tipoDe,
+         vazio } from './telas-comum.js';
 import { dialogoRemocao } from './telas-auditoria.js';
 import { escolha } from './escolha.js';
 
-/* ---------------------------------------------------------------- detalhe */
-function fotoBloco(o){
+/* ---------------------------------------------------------------- anexos */
+
+/* Uma imagem por criança envolvida, mais a do ocorrido, cada uma com o seu
+   interruptor. Antes era uma foto só para o registro inteiro, sem dono: com duas
+   crianças não havia como dizer de quem era a marca.
+
+   Escondida não é protegida, e o texto não promete que seja: quem pode abrir o
+   registro pode ligar de volta, e a imagem continua saindo por foto.js, que confere a
+   sessão e registra cada leitura no log. O que o interruptor decide é o que aparece de
+   entrada — e, no relatório, o que vai ao papel. */
+const nomeDaFoto = f => f.kid ? aluno(f.kid).nome : 'Do ocorrido';
+
+function umaFoto(o, f){
   const gestao = S.conta.papel === 'gestao';
-  if(o.fotoPurgada) return `<div class="photo" style="border-style:solid">Foto apagada em ${esc(o.fotoPurgada)}</div>`;
-  if(o.preservado) return `<div class="photo">1 foto · <b>preservada por decisão da gestão</b><br><span class="fs11">Fora da exclusão automática · acesso em log</span></div>`
-    + (gestao ? `<button class="btn ghost sm" style="width:100%;margin-top:8px" onclick="app.preservar('${esc(o.id)}',false)">Voltar à retenção de ${RETENCAO_FOTO_DIAS} dias</button>` : '');
-  const url = o.fotoId ? Store.urlFoto(o.fotoId) : null;
-  return (url
-      ? `<div class="fotobox"><img src="${esc(url)}" alt="Foto da lesão" loading="lazy"></div>`
-      : `<div class="photo">1 foto registrada</div>`)
-    + (gestao ? `<button class="btn ghost sm" style="width:100%;margin-top:8px" onclick="app.preservar('${esc(o.id)}',true)">Preservar anexo (exceção)</button>` : '');
+  const url = Store.urlFoto(f.id);
+  return `<div class="card flat stack s8">
+    <div class="row"><b class="fs13 grow">${esc(nomeDaFoto(f))}</b>
+      ${f.preservado ? '<span class="pill">preservada</span>' : ''}</div>
+    ${f.noRegistro
+      ? (url ? `<div class="fotobox"><img src="${esc(url)}" alt="Imagem de ${esc(nomeDaFoto(f))}" loading="lazy"></div>`
+             : `<div class="photo">Imagem arquivada no sistema</div>`)
+      : `<div class="photo">Escondida neste registro</div>`}
+    <button class="switch" aria-pressed="${!!f.noRegistro}"
+      onclick="app.mostrarFoto('${esc(o.id)}','${esc(f.id)}',${!f.noRegistro})">
+      <span class="grow"><span style="display:block;font-size:13px;font-weight:600">Exibir no registro</span>
+      <span class="fs11 muted">Quem abrir o registro vê a imagem</span></span>
+      <span class="track"></span></button>
+    ${gestao ? `<button class="btn ghost sm" style="width:100%"
+      onclick="app.preservar('${esc(o.id)}','${esc(f.id)}',${!f.preservado})">${f.preservado
+        ? `Voltar à retenção de ${RETENCAO_FOTO_DIAS} dias`
+        : 'Preservar (fora da exclusão automática)'}</button>` : ''}
+  </div>`;
 }
+
+function blocoAnexos(o){
+  const fotos = o.fotos || [];
+  const purgadas = o.fotosPurgadas;
+  if(!fotos.length && !purgadas && !o.foto) return '';
+  return `<div><p class="sec-label">Imagens</p><div class="stack s8">
+    ${fotos.map(f => umaFoto(o, f)).join('')}
+    ${purgadas ? `<div class="photo" style="border-style:solid">${purgadas.quantas === 1
+        ? '1 imagem apagada' : esc(String(purgadas.quantas)) + ' imagens apagadas'
+      } pela retenção em ${esc(soData(purgadas.em))}</div>` : ''}
+    ${!fotos.length && !purgadas
+      ? `<div class="photo">O registro foi marcado com foto, mas não há imagem anexada.</div>` : ''}
+  </div></div>`;
+}
+
+/* ---------------------------------------------------------------- detalhe */
 
 registrarTela('detalhe', () => {
   const o = S.ocs.find(x => x.id === S.detalhe), u = S.conta;
@@ -34,7 +72,7 @@ registrarTela('detalhe', () => {
     <div>
       <div class="row" style="gap:8px;margin-bottom:7px;flex-wrap:wrap">${sevTag(o.sev)}${statusPill(o)}${o.duas ? '<span class="pill">2 turmas</span>' : ''}${o.demo ? '<span class="pill demo">demonstração</span>' : ''}</div>
       <h1 style="font-size:19px">${esc(tipoDe(o))}</h1>
-      <p class="fs12 muted" style="margin:4px 0 0">#${esc(o.id)} · ${esc(o.categoria || '—')} · ${esc(localDe(o))} · ${esc(quandoTexto(o))}</p>
+      <p class="fs12 muted" style="margin:4px 0 0">#${esc(o.id)} · ${esc(o.categoria || '—')} · ${esc(localDe(o))} · ${esc(quandoDoisTextos(o))}</p>
       <p class="fs12 muted" style="margin:2px 0 0">Registrado por ${esc(o.autor)}${o.presenciou
         ? ' · presenciou'
         : ' · informada por ' + esc((o.informante && o.informante.nome) || 'terceiros') + ((o.informante && o.informante.canal) ? ' (' + esc(o.informante.canal) + ')' : '')}</p>
@@ -52,7 +90,7 @@ registrarTela('detalhe', () => {
     ${(o.prov || []).length ? `<div><p class="sec-label">Providências</p><div class="chips">
       ${o.prov.map(p => `<span class="pill">${esc(p)}</span>`).join('')}</div></div>` : ''}
 
-    ${o.foto ? `<div><p class="sec-label">Anexo</p>${fotoBloco(o)}</div>` : ''}
+    ${blocoAnexos(o)}
 
     <div><p class="sec-label">Cadeia de ciência</p><div class="chain">
       ${(o.chain || []).map((c, i) => `<div class="node ${c.st}">
@@ -64,7 +102,7 @@ registrarTela('detalhe', () => {
           ${c.parecer ? `<p class="fs12" style="margin:6px 0 0;padding:8px 10px;background:var(--surface-2);border-radius:9px">${esc(c.parecer)}</p>` : ''}
         </div></div>`).join('')}</div></div>
 
-    ${o.acomp ? `<div class="notice info"><span class="ic">◆</span><div><b>Acompanhamento:</b> ${esc(o.acomp)}</div></div>` : ''}
+    ${acompanhamento(o) ? `<div class="notice info"><span class="ic">◆</span><div><b>Acompanhamento:</b> ${esc(acompanhamento(o))}</div></div>` : ''}
 
     <button class="btn soft" onclick="app.abrirFicha('${esc(o.id)}')">
       ${svgIc(ICON.exportar).replace('<svg','<svg width="17" height="17"')} Gerar relatório</button>
@@ -90,10 +128,6 @@ registrarTela('detalhe', () => {
         <textarea class="input" id="d-par" style="min-height:66px" placeholder="Volta visível para quem registrou." spellcheck="true" autocorrect="on" autocapitalize="sentences"></textarea></div>
       <button class="btn" onclick="app.darCiencia('${esc(o.id)}')">&check; Dar ciência</button>
       <button class="btn ghost" onclick="app.pedirComplemento('${esc(o.id)}')">Pedir complemento</button>
-    </div>` : ''}
-
-    ${u.papel === 'gestao' && !souDestino && o.status !== 'concluido' ? `<div class="card stack s8">
-      <button class="btn soft" onclick="app.marcarComunicacao('${esc(o.id)}')">Registrar comunicação com a família</button>
     </div>` : ''}
 
     ${u.papel === 'gestao' ? (S.remocao && S.remocao.id === o.id
@@ -148,14 +182,21 @@ app.pedirComplemento = id => {
   salvar(o, 'Devolvido a ' + String(o.autor).split(' ')[0] + ' · edição reaberta', 'ciencia');
 };
 
-app.preservar = (id, v) => {
+/* A marca fica na imagem, no banco, e não no JSON do registro: é lá que o expurgo
+   diário olha. Enquanto `preservado` vivia no registro, o botão mudava o texto da tela
+   e a imagem era apagada na data de sempre. */
+function ajustarAnexo(id, fotoId, patch, msg){
   const o = S.ocs.find(x => x.id === id); if(!o) return;
-  o.preservado = v;
-  salvar(o, v ? 'Anexo preservado · fora da exclusão automática' : 'Anexo volta à retenção padrão');
-};
+  return otimista(
+    () => { o.fotos = (o.fotos || []).map(f => f.id === fotoId ? { ...f, ...patch } : f); },
+    () => Store.ajustarAnexo(id, fotoId, patch),
+    msg
+  );
+}
 
-app.marcarComunicacao = id => {
-  const o = S.ocs.find(x => x.id === id); if(!o) return;
-  o.acomp = 'Família comunicada em ' + quandoLegivel(new Date().toISOString());
-  salvar(o, 'Comunicação com a família registrada');
-};
+app.mostrarFoto = (id, fotoId, v) => ajustarAnexo(id, fotoId, { noRegistro: v },
+  v ? 'Imagem exibida no registro' : 'Imagem escondida neste registro');
+
+app.preservar = (id, fotoId, v) => ajustarAnexo(id, fotoId, { preservado: v },
+  v ? 'Imagem fora da exclusão automática'
+    : `Imagem de volta à retenção de ${RETENCAO_FOTO_DIAS} dias`);

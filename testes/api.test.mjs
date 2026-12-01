@@ -164,8 +164,10 @@ console.log('\n=== Ocorrências e sigilo ===');
 /* Registros completos de propósito: o servidor confere o que recebe com a mesma
    oQueFalta da tela, então um dado de teste esquelético não representa nada que o
    app consiga produzir. */
+/* Com local: onde aconteceu passou a ser obrigatório ao criar, como a tela já cobra.
+   Sem ele, este fixture seria um registro que o aplicativo não consegue gravar. */
 const ocMiss = { id:'9001', categoria:'Incidente', tipo:'Mordida', sev:2,
-  autorLogin:'carolina.mendes', presenciou:true,
+  local:'Pátio externo', autorLogin:'carolina.mendes', presenciou:true,
   desc:'Durante o brincar livre, houve uma mordida no braço, sem rompimento da pele.',
   envolvidos:[{ kid:'c1', papel:'Sofreu', turma:'Verde' }], chain:[{ nivel:'Gestão', st:'now' }] };
 r = await chamar('salvarOcorrencia', { ocorrencia: ocMiss });
@@ -184,7 +186,7 @@ t('o registro incompleto não ficou no banco',
   r.ok && !r.dados.some(o => o.id === '9099'));
 
 const ocOutra = { id:'9002', categoria:'Acidente', tipo:'Queda', sev:1,
-  autorLogin:'tallita.lima', presenciou:true,
+  local:'Parque de areia', autorLogin:'tallita.lima', presenciou:true,
   desc:'Tropeçou no degrau do escorregador e caiu sentada na areia, sem marca.',
   /* c1, e não c9: c9 é o aluno que o teste de remoção precisa ver livre de
      registros. */
@@ -276,7 +278,7 @@ await chamar('atualizarConta', { login:'elisa.prado', patch:{ status:'ativo', ap
 cookieAtual = '';
 await chamar('entrar', { login:'elisa.prado', chave:CHAVE_A });
 const ocFila = { id:'9003', categoria:'Incidente', tipo:'Empurrão', sev:2,
-  presenciou:true,
+  local:'Refeitório', presenciou:true,
   desc:'As duas disputavam o mesmo brinquedo e houve um empurrão, sem queda.',
   envolvidos:[{ kid:'c1', papel:'Sofreu', turma:'Verde' },
               { kid:'c2', papel:'Causou', turma:'Azul' }],
@@ -484,6 +486,7 @@ await chamar('salvarAluno', { aluno:{ id:'c22', nome:'Theo Martins',  turma:'Ver
 /* A envolvida não é nenhuma das Souzas — senão a regra "está entre as envolvidas"
    resolveria a dúvida, e com razão. */
 const ocDuvida = { id:'9077', categoria:'Incidente', tipo:'Mordida', sev:2,
+  local:'Parque de areia',
   presenciou:true, envolvidos:[{ kid:'c22', papel:'Sofreu', turma:'Verde' }],
   desc:'No fim do turno, Souza empurrou o balde de areia e foi preciso separar as duas.' };
 
@@ -536,6 +539,69 @@ t('com rótulo legível, não o nome interno da ação',
 t('e a ação entra na lista de filtros da tela',
   ((r.dados || {}).acoes || []).some(a => a.id === 'confirma_citacao'),
   JSON.stringify(((r.dados || {}).acoes || []).map(a => a.id)));
+
+console.log('\n=== Onde aconteceu: cobrado ao criar, não ao corrigir ===');
+/* O modo rápido nunca perguntava o local, e nenhuma regra o cobrava: todo registro
+   rápido caía na linha "Não informado" da tabela que a gestão usa para decidir onde
+   precisa de mais gente. Agora é cobrado — e só ao criar. */
+r = await chamar('salvarOcorrencia', { novo:true, ocorrencia:{
+  id:'9201', categoria:'Incidente', tipo:'Mordida', sev:2, presenciou:true,
+  desc:'Mordida no braço durante o brincar livre, sem rompimento da pele.',
+  envolvidos:[{ kid:'c1', papel:'Sofreu', turma:'Verde' }] } });
+t('registro novo sem local é recusado',
+  !r.ok && r.codigo === 'incompleto' && r.http === 422, JSON.stringify(r));
+t('e a recusa diz que falta escolher onde', !r.ok && /onde aconteceu/i.test(r.erro), r.erro);
+r = await chamar('ocorrencias');
+t('o registro sem local não ficou no banco', r.ok && !r.dados.some(o => o.id === '9201'));
+
+r = await chamar('salvarOcorrencia', { novo:true, ocorrencia:{
+  id:'9201', categoria:'Incidente', tipo:'Mordida', sev:2, presenciou:true,
+  local:'Outro', localOutro:'',
+  desc:'Mordida no braço durante o brincar livre, sem rompimento da pele.',
+  envolvidos:[{ kid:'c1', papel:'Sofreu', turma:'Verde' }] } });
+t('"Outro local" sem dizer qual também é recusado',
+  !r.ok && r.codigo === 'incompleto' && /outro local/i.test(r.erro), JSON.stringify(r));
+
+r = await chamar('salvarOcorrencia', { novo:true, ocorrencia:{
+  id:'9201', categoria:'Incidente', tipo:'Mordida', sev:2, presenciou:true,
+  local:'Pátio externo',
+  desc:'Mordida no braço durante o brincar livre, sem rompimento da pele.',
+  envolvidos:[{ kid:'c1', papel:'Sofreu', turma:'Verde' }] } });
+t('com local, grava', r.ok && r.dados.id === '9201', JSON.stringify(r));
+
+/* Um registro gravado antes desta regra, posto no banco por fora justamente porque a
+   regra agora impede criá-lo pela API. Corrigi-lo tem de continuar possível: travar a
+   correção faria o dado antigo ficar antigo para sempre, e é na correção que ele se
+   recupera. */
+await _db.consultar('INSERT INTO ocorrencias (id,dados,autor_login) VALUES ($1,$2,$3)',
+  ['9202', { id:'9202', categoria:'Acidente', tipo:'Queda', sev:1, presenciou:true,
+             autorLogin:'tallita.lima', autor:'Tallita Lima', autorPapel:'gestao',
+             desc:'Caiu sentada na areia durante o brincar livre, sem marca visível.',
+             envolvidos:[{ kid:'c1', papel:'Sofreu', turma:'Verde' }],
+             chain:[{ nivel:'Gestão', st:'ok' }], status:'concluido' }, 'tallita.lima']);
+r = await chamar('salvarOcorrencia', { ocorrencia:{
+  id:'9202', categoria:'Acidente', tipo:'Queda', sev:1, presenciou:true,
+  autorLogin:'tallita.lima', autor:'Tallita Lima', autorPapel:'gestao',
+  desc:'Caiu sentada na areia durante o brincar livre, sem marca visível. Observada.',
+  envolvidos:[{ kid:'c1', papel:'Sofreu', turma:'Verde' }],
+  chain:[{ nivel:'Gestão', st:'ok' }], status:'concluido' } });
+t('registro antigo sem local passa pela correção', r.ok === true, JSON.stringify(r));
+
+console.log('\n=== A lista de imagens é do servidor ===');
+/* A marca de qual criança é cada imagem decide o que o comunicado da família esconde.
+   Se o cliente pudesse gravá-la dentro do registro, bastaria afirmar que a imagem é de
+   outra criança para a regra deixar de bloqueá-la. */
+r = await chamar('salvarOcorrencia', { ocorrencia:{
+  id:'9201', categoria:'Incidente', tipo:'Mordida', sev:2, presenciou:true,
+  local:'Pátio externo',
+  desc:'Mordida no braço durante o brincar livre, sem rompimento da pele.',
+  envolvidos:[{ kid:'c1', papel:'Sofreu', turma:'Verde' }],
+  fotos:[{ id:'inventada', kid:'c1', noRegistro:true, noRelatorio:true }] } });
+t('o servidor aceita o registro', r.ok === true, JSON.stringify(r));
+r = await chamar('ocorrencias');
+const oc9201 = (r.dados || []).find(o => o.id === '9201') || {};
+t('e a lista que o cliente mandou foi ignorada',
+  Array.isArray(oc9201.fotos) && oc9201.fotos.length === 0, JSON.stringify(oc9201.fotos));
 
 console.log('\n=== Sincronizar: uma requisição só ===');
 r = await chamar('sincronizar');

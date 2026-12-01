@@ -8,9 +8,8 @@ import { S, app, registrarTela, ir, toast, render, rodape, otimista, aluno,
          nomesTurmas, avancarPasso, voltar } from './core.js';
 import { Store } from './store.js';
 import { escolha } from './escolha.js';
-import { montarDestinos, paraCadeia, oQueFalta, podeCorrigir,
-         RETENCAO_FOTO_DIAS } from './regras.mjs';
-import { esc, quandoLegivel, agoraHora, iniciais, novoId } from './util.js';
+import { montarDestinos, paraCadeia, oQueFalta, podeCorrigir } from './regras.mjs';
+import { esc, quandoLegivel, agoraHora, iniciais, novoId, ocupado } from './util.js';
 import { tituloNome } from './nomes.mjs';
 import { CONFIG } from '../../config.js';
 import { CATS, OUTRO, EXEMPLOS, LOCAIS, PROVIDENCIAS, CONDICOES, REGIOES,
@@ -23,7 +22,8 @@ import { sevTag, vazio, pendentesDo, blocoCitacoes } from './telas-comum.js';
    isso o número de citações pendentes entra como contexto, e não como mais um campo
    do rascunho: o servidor faz a mesma conta com o cadastro dele, e as duas contas
    têm de bater. */
-const faltas = d => oQueFalta(d, { pendentes: citacoesDoRascunho().length });
+const faltas = d => oQueFalta(d, { pendentes: citacoesDoRascunho().length,
+                                   novo: !S.editando });
 
 /** Texto da falta daquele campo, ou vazio.
 
@@ -277,12 +277,14 @@ function blocoOnde(){
   return `<div>
     ${escolha({ id:'local', rotulo:'Onde aconteceu',
       opcoes:[...LOCAIS, { valor:OUTRO, nome:'Outro local' }],
-      valor:d.local, placeholder:'Escolher o local',
+      valor:d.local, placeholder:'Escolher o local', erro:erroDe('local'),
       aoEscolher:v => { d.local = v; S.faltas = null; } })}
     ${d.local === OUTRO ? `<div class="field" style="margin-top:9px">
       <label for="w-local">Qual local</label>
       <input class="input" id="w-local" value="${esc(d.localOutro)}" placeholder="Escreva o local"
-             oninput="app.campoTxt('localOutro',this.value)"></div>` : ''}
+             ${erroDe('localOutro') ? 'aria-invalid="true"' : ''}
+             oninput="app.campoTxt('localOutro',this.value)">
+      ${erroDe('localOutro') ? `<p class="erromsg">${esc(erroDe('localOutro'))}</p>` : ''}</div>` : ''}
   </div>`;
 }
 
@@ -399,10 +401,16 @@ registrarTela('rapido', () => {
     ${sinalRecentes()}
     ${d.envolvidos.length ? `<div><p class="sec-label">Papel de cada criança</p><div class="stack s8">
       ${d.envolvidos.map((e, i) => cardEnvolvido(e, i)).join('')}</div></div>` : ''}
-    <div><p class="sec-label">3 · Gravidade</p>${sevPicker()}</div>
+    <!-- Quando e onde entram no modo rápido porque sem eles a tabela que a gestão usa
+         para decidir escala não serve: o horário gravado passava a ser o do
+         preenchimento, e o local virava "Não informado" em todo registro rápido. São
+         dois toques, e o padrão de "quando" já é quase sempre o certo. -->
+    <div><p class="sec-label">3 · Quando e onde</p>
+      <div class="stack">${blocoQuando()}${blocoOnde()}</div></div>
+    <div><p class="sec-label">4 · Gravidade</p>${sevPicker()}</div>
     ${campoDescricao('r-desc')}
     <button class="btn" ${S.salvando ? 'disabled' : ''} onclick="app.tentarEnviar()">${
-      S.salvando ? 'Enviando…' : S.editando ? 'Salvar correção' : 'Enviar registro'}</button>
+      S.salvando ? ocupado('Enviando…') : S.editando ? 'Salvar correção' : 'Enviar registro'}</button>
   </div>`;
 });
 
@@ -447,21 +455,7 @@ registrarTela('wizard', () => {
     ${blocoOnde()}
     ${blocoPresenciou()}
     ${campoDescricao('w-desc')}
-    <div><p class="sec-label">Foto da lesão (opcional)</p>
-      ${d.fotoPreview
-        ? `<div class="fotobox"><img src="${esc(d.fotoPreview)}" alt="Foto anexada">
-             <button class="btn ghost sm" style="width:100%;margin-top:8px" onclick="app.tirarFoto(true)">Remover foto</button></div>`
-        /* Sem `capture`: com ele o navegador abre a câmera direto e não oferece a
-           galeria. A foto da lesão quase sempre já foi tirada antes, na hora do
-           atendimento, por quem estava com a criança.
-
-           O rótulo fala só de galeria porque é só o que acontece. Sem `capture` a
-           documentação promete um menu com câmera e galeria; no aparelho da escola vai
-           direto para a galeria, e quem manda é o aparelho. Prometer uma câmera que
-           não abre faz a pessoa tocar duas vezes e desconfiar do resto. */
-        : `<label class="photo" for="w-foto" style="cursor:pointer">Escolher da galeria · só a região da lesão, sem rosto e sem outras crianças</label>
-           <input type="file" id="w-foto" accept="image/*" hidden onchange="app.escolherFoto(this)">`}
-      </div>
+    ${blocoFotos()}
   </div>`;
 
   /* 4 — providências e revisão. */
@@ -491,7 +485,7 @@ registrarTela('wizard', () => {
         <dt>Onde</dt><dd>${esc(d.local === OUTRO ? (d.localOutro || 'Outro') : (d.local || '—'))}</dd>
         <dt>Origem</dt><dd>${d.presenciou ? 'Presenciou' : 'Informada por ' + esc(d.informanteNome || '—') + (d.informanteCanal ? ' · ' + esc(d.informanteCanal) : '')}</dd>
         <dt>Providências</dt><dd>${d.prov.map(esc).join(', ') || '—'}</dd>
-        <dt>Foto</dt><dd>${d.foto ? '1 anexada' : 'nenhuma'}</dd>
+        <dt>Fotos</dt><dd>${esc(resumoFotos())}</dd>
       </dl></div>
 
       <div class="card flat"><p class="sec-label">Para quem vai a ciência</p>
@@ -500,7 +494,7 @@ registrarTela('wizard', () => {
           <div class="body"><b class="fs13">${esc(n.q)}</b><div class="fs11 muted">${esc(n.p)}</div></div></div>`).join('')}</div></div>
 
       <button class="btn" id="btn-enviar" ${S.salvando ? 'disabled' : ''} onclick="app.tentarEnviar()">${
-        S.salvando ? 'Enviando…' : S.editando ? 'Salvar correção' : 'Enviar registro'}</button>
+        S.salvando ? ocupado('Enviando…') : S.editando ? 'Salvar correção' : 'Enviar registro'}</button>
     </div>`;
   }
 
@@ -512,22 +506,88 @@ registrarTela('wizard', () => {
 
 app.passo = delta => { delta > 0 ? avancarPasso() : voltar(); };
 
+/* ---------------------------------------------------------------- fotos */
+
+/* Uma imagem por criança envolvida, mais uma do ocorrido.
+
+   Era uma só para o registro inteiro. Com duas crianças envolvidas não havia como
+   dizer de quem era a marca — e é exatamente isso que o relatório precisa saber para
+   não mandar à família a imagem da outra criança.
+
+   A chave é o id da criança; a string vazia é a foto do ocorrido, que não é de
+   criança nenhuma. Uma por criança, não mais: duas imagens da mesma marca não
+   acrescentam nada e dobram o que a escola guarda de uma criança. */
+const ALVOS_FOTO = () => [
+  ...S.rascunho.envolvidos.map(e => ({ kid:e.kid, rotulo:aluno(e.kid).nome,
+    aviso:'Escolher da galeria · só a região da lesão, sem rosto e sem outras crianças' })),
+  { kid:'', rotulo:'Do ocorrido', aviso:'Escolher da galeria · o local ou o objeto, sem crianças no enquadramento' }
+];
+
+const resumoFotos = () => {
+  const d = S.rascunho;
+  const n = Object.values(d.fotos || {}).filter(f => f && f.arquivo).length;
+  const ja = (d.fotosExistentes || []).length;
+  const partes = [];
+  if(n) partes.push(n === 1 ? '1 a enviar' : n + ' a enviar');
+  if(ja) partes.push(ja === 1 ? '1 já anexada' : ja + ' já anexadas');
+  return partes.join(' · ') || 'nenhuma';
+};
+
+function campoFoto({ kid, rotulo, aviso }){
+  const d = S.rascunho, f = (d.fotos || {})[kid];
+  const ja = (d.fotosExistentes || []).some(x => (x.kid || '') === kid);
+  const id = 'w-foto-' + (kid || 'ctx');
+  return `<div class="card flat stack s8">
+    <b class="fs13">${esc(rotulo)}</b>
+    ${ja
+      ? `<p class="fs11 muted" style="margin:0">Já tem imagem neste registro. Trocar ou esconder é no próprio registro.</p>`
+      : f && f.preview
+        ? `<div class="fotobox"><img src="${esc(f.preview)}" alt="Foto de ${esc(rotulo)}">
+             <button class="btn ghost sm" style="width:100%;margin-top:8px" onclick="app.tirarFoto('${esc(kid)}')">Remover</button></div>`
+        /* Sem `capture`: com ele o navegador abre a câmera direto e não oferece a
+           galeria. A foto da lesão quase sempre já foi tirada antes, na hora do
+           atendimento, por quem estava com a criança.
+
+           O rótulo fala só de galeria porque é só o que acontece. Sem `capture` a
+           documentação promete um menu com câmera e galeria; no aparelho da escola vai
+           direto para a galeria, e quem manda é o aparelho. Prometer uma câmera que
+           não abre faz a pessoa tocar duas vezes e desconfiar do resto. */
+        : `<label class="photo" for="${id}" style="cursor:pointer">${esc(aviso)}</label>
+           <input type="file" id="${id}" accept="image/*" hidden
+                  onchange="app.escolherFoto(this,'${esc(kid)}')">`}
+  </div>`;
+}
+
+function blocoFotos(){
+  return `<div><p class="sec-label">Fotos (opcional)</p>
+    <div class="stack s8">${ALVOS_FOTO().map(campoFoto).join('')}</div>
+    <p class="hint">Uma por criança, mais uma do ocorrido. Cada imagem pode ser escondida depois, no registro e no relatório.</p>
+  </div>`;
+}
+
 /* A imagem fica em memória até o envio do registro: só então existe um id de
    ocorrência a que prendê-la. */
-app.escolherFoto = input => {
+app.escolherFoto = (input, kid = '') => {
   const arq = input.files && input.files[0];
   if(!arq) return;
   if(arq.size > 6 * 1024 * 1024) return toast('Imagem acima de 6 MB. Tente outra.');
-  S.rascunho.fotoArquivo = arq;
-  S.rascunho.foto = true;
-  try { S.rascunho.fotoPreview = URL.createObjectURL(arq); } catch { S.rascunho.fotoPreview = ''; }
+  const d = S.rascunho;
+  d.fotos = d.fotos || {};
+  if(d.fotos[kid] && d.fotos[kid].preview){
+    try { URL.revokeObjectURL(d.fotos[kid].preview); } catch {}
+  }
+  let preview = '';
+  try { preview = URL.createObjectURL(arq); } catch {}
+  d.fotos[kid] = { arquivo:arq, preview };
+  d.foto = true;
   render();
 };
 
-app.tirarFoto = () => {
-  const d = S.rascunho;
-  if(d.fotoPreview){ try { URL.revokeObjectURL(d.fotoPreview); } catch {} }
-  d.fotoArquivo = null; d.fotoPreview = ''; d.foto = false;
+app.tirarFoto = (kid = '') => {
+  const d = S.rascunho, f = (d.fotos || {})[kid];
+  if(f && f.preview){ try { URL.revokeObjectURL(f.preview); } catch {} }
+  if(d.fotos) delete d.fotos[kid];
+  d.foto = Object.keys(d.fotos || {}).length > 0 || (d.fotosExistentes || []).length > 0;
   render();
 };
 
@@ -578,7 +638,12 @@ app.corrigirRegistro = id => {
     presenciou: o.presenciou !== false,
     informanteNome:(o.informante && o.informante.nome) || '',
     informanteCanal:(o.informante && o.informante.canal) || '',
-    desc:o.desc || '', prov:(o.prov || []).slice(), foto:!!o.foto,
+    desc:o.desc || '', prov:(o.prov || []).slice(),
+    foto: !!o.foto || !!(o.fotos || []).length,
+    /* As imagens já anexadas não voltam ao formulário: o que o formulário oferece é
+       anexar a de quem ainda não tem. Esconder ou trocar uma que já existe é no
+       próprio registro, que é onde ela está. */
+    fotos:{}, fotosExistentes:(o.fotos || []).map(f => ({ id:f.id, kid:f.kid || '' })),
     mencoes:(o.mencoes || []).slice(),
     cond, lesao
   };
@@ -592,7 +657,8 @@ function cadeiaNova(){
 
 app.enviar = async () => {
   const u = S.conta, d = S.rascunho;
-  const arquivoFoto = d.fotoArquivo || null;
+  /* Cada imagem com a criança a que pertence. A chave vazia é a do ocorrido. */
+  const aEnviar = Object.entries(d.fotos || {}).filter(([, f]) => f && f.arquivo);
   const antigo = S.editando ? S.ocs.find(x => x.id === S.editando) : null;
   const id = antigo ? antigo.id : novoId();
 
@@ -604,11 +670,14 @@ app.enviar = async () => {
     envolvidos: d.envolvidos.map(e => ({ kid:e.kid, papel:e.papel,
       turma: e.turma || aluno(e.kid).turma || '',
       cond:d.cond[e.kid] || '—', lesao:d.lesao[e.kid] || '' })),
-    desc:d.desc, prov:d.prov, foto:d.foto,
+    desc:d.desc, prov:d.prov,
+    /* `foto` continua: é o gatilho da cadeia de ciência, e no envio ela é a única
+       coisa que o servidor pode saber sobre imagens — os anexos só existem depois
+       que o registro existe. */
+    foto:d.foto,
     /* De quem é cada nome ambíguo da narrativa, confirmado por quem escreveu. Vai
        gravado porque é o relatório, depois, que precisa saber — e quem sabe é ela. */
     mencoes: (d.mencoes || []).filter(m => m && m.forma),
-    fotoDias: d.foto ? RETENCAO_FOTO_DIAS : undefined,
     presenciou:d.presenciou,
     informante: d.presenciou ? null : { nome:tituloNome(d.informanteNome), canal:d.informanteCanal },
     duas: [...new Set(d.envolvidos.map(e => e.turma || aluno(e.kid).turma))].filter(Boolean).length > 1
@@ -663,16 +732,29 @@ app.enviar = async () => {
         const i = S.ocs.findIndex(x => x.id === id);
         if(i >= 0) S.ocs[i] = oc;
       }
-      if(arquivoFoto){
-        /* A foto vai depois: só agora existe um id de ocorrência para prendê-la.
-           Falhar aqui não invalida o registro, que já está salvo. */
-        try {
-          const r = await Store.enviarFoto(oc.id, arquivoFoto);
-          oc.fotoId = r.id;
-          await Store.salvarOcorrencia(oc);
+      if(aEnviar.length){
+        /* As fotos vão depois: só agora existe um id de ocorrência para prendê-las.
+           Falhar aqui não invalida o registro, que já está salvo — e uma que falhe
+           não leva as outras consigo. */
+        const subiram = [];
+        const falharam = [];
+        for(const [kid, f] of aEnviar){
+          try {
+            const r = await Store.enviarFoto(oc.id, f.arquivo, kid);
+            subiram.push({ id:r.id, kid, noRegistro:true, noRelatorio:false });
+          } catch(e){ falharam.push(e.message); }
+        }
+        if(subiram.length){
+          oc.fotos = (oc.fotos || []).concat(subiram);
           const i = S.ocs.findIndex(x => x.id === oc.id);
           if(i >= 0) S.ocs[i] = oc;
-        } catch(e){ toast('Registro salvo, mas a foto não subiu: ' + e.message); }
+          /* No modo local a lista vive dentro do próprio registro, que é onde o modo
+             local guarda tudo — então precisa ser gravada. Com API o servidor monta a
+             lista da tabela de anexos e ignora a que chega. */
+          if(S.modo !== 'api') await Store.salvarOcorrencia(oc);
+        }
+        if(falharam.length)
+          toast(`Registro salvo, mas ${falharam.length === 1 ? 'uma imagem não subiu' : falharam.length + ' imagens não subiram'}: ` + falharam[0]);
       }
     },
     antigo ? `Registro #${id} corrigido`

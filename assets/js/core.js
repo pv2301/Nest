@@ -3,7 +3,7 @@
 
 import { CONFIG } from '../../config.js';
 import { Store, perfil, temFuncao } from './store.js';
-import { esc, SEAL, ICON, svgIc, confRodape, iniciais } from './util.js';
+import { esc, SEAL, selo, ocupado, ICON, svgIc, confRodape, iniciais } from './util.js';
 import { quemVe, aguardaCiencia } from './regras.mjs';
 
 export { temFuncao };
@@ -40,6 +40,11 @@ export function registrarTela(nome, fn){ TELAS[nome] = fn; }
 
 /* Ganchos rodados depois de cada render (ex.: pintar o heatmap). */
 export const posRender = [];
+
+/* Ganchos rodados depois de uma autenticação bem-sucedida — hoje, conferir se há
+   versão nova publicada. Mesma ideia de posRender: quem usa se registra, e core.js
+   não precisa importar ninguém, o que evita dependência circular. */
+export const aoAutenticar = [];
 
 const SEM_CHROME = new Set(['entrada','entrar','criar','criado','biometria','configurar','trocarSenha','desbloquear','recuperar']);
 
@@ -211,8 +216,7 @@ export async function otimista(aplicar, gravar, msgOk){
        início oferece "Continuar registro" assim que a pessoa entrar de novo. */
     if(e.codigo === 'sessao'){
       if(forma.rascunho){
-        Store.guardarRascunho({ rascunho: { ...forma.rascunho, fotoArquivo:undefined,
-          fotoPreview:undefined, foto:false },
+        Store.guardarRascunho({ rascunho: { ...forma.rascunho, fotos:{}, foto:false },
           passo: forma.passo, modo: forma.modo,
           login: S.conta ? S.conta.login : '', em: new Date().toISOString() });
       }
@@ -245,6 +249,9 @@ export async function autenticar(conta){
   S.pilha = [];
   S.tela = conta.trocarSenha ? 'trocarSenha' : 'home';
   render();
+  /* Depois do render, e sem await: conferir a versão é trabalho de rede, e a tela não
+     espera por ele. Falhar aqui não pode atrapalhar a entrada. */
+  aoAutenticar.forEach(f => { try { f(); } catch(e){ console.error(e); } });
 }
 
 export function sairDaConta(){
@@ -369,7 +376,12 @@ function barraSuperior(){
   const titulo = comVoltar
     ? `<div class="grow"><h2>${esc(titulos[S.tela] || '')}</h2></div>`
     : `<div class="grow"><h2>${esc(c.curto)}</h2><div class="sub">${esc(c.rotulo)}</div></div>`;
-  return `<div class="appbar">${esquerda}${titulo}<div style="margin-left:auto;flex:none">${SEAL}</div></div>`
+  /* A marca da escola é um anel concêntrico tracejado, e quem olha a lê como
+     indicador de carregamento. Então ela gira — e gira só quando há de fato algo
+     rodando: enquanto o app busca dados do servidor ou grava. Nunca por enfeite, senão
+     ela passaria a mentir que o app está trabalhando. */
+  const trabalhando = S.sincronizando || S.salvando;
+  return `<div class="appbar">${esquerda}${titulo}<div class="marca">${trabalhando ? selo('girando') : SEAL}</div></div>`
        + (S.tela === 'wizard' ? `<div class="steps">${[1,2,3,4].map(i=>`<i class="${i<=S.passo?'on':''}"></i>`).join('')}</div>` : '');
 }
 
@@ -382,8 +394,8 @@ function barraInferior(){
 
 function faixaModo(){
   /* Com ~2,5s de servidor, sem aviso o app parece travado. */
-  if(S.salvando)      return `<div class="modebar trabalho"><span class="girando"></span>Salvando…</div>`;
-  if(S.sincronizando) return `<div class="modebar trabalho"><span class="girando"></span>Atualizando…</div>`;
+  if(S.salvando)      return `<div class="modebar trabalho">${ocupado('Salvando…')}</div>`;
+  if(S.sincronizando) return `<div class="modebar trabalho">${ocupado('Atualizando…')}</div>`;
   if(S.modo === 'api') return '';
   return `<div class="modebar">Modo local · dados só neste aparelho</div>`;
 }
@@ -453,11 +465,12 @@ function guardarRascunho(){
          dele. */
       setTimeout(() => toast('Rascunho salvo'), 0);
     }
-    /* O arquivo e a URL temporária da foto não sobrevivem ao JSON nem ao recarregar:
-       guardamos o resto e a pessoa escolhe a imagem de novo, se for o caso. */
-    const { fotoArquivo, fotoPreview, ...semArquivo } = S.rascunho;
+    /* Os arquivos e as URLs temporárias das fotos não sobrevivem ao JSON nem ao
+       recarregar: guardamos o resto e a pessoa escolhe as imagens de novo, se for o
+       caso. São uma por criança, então sai o mapa inteiro. */
+    const { fotos, ...semArquivo } = S.rascunho;
     Store.guardarRascunho({
-      rascunho: { ...semArquivo, foto:false },
+      rascunho: { ...semArquivo, fotos:{}, foto:false },
       passo: S.passo, modo: S.modoRegistro,
       login: S.conta.login, em: new Date().toISOString()
     });

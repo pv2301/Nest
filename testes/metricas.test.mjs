@@ -30,12 +30,20 @@ const t = (nome, cond, extra) => {
   else { falhas++; console.log('  XX ' + nome + (extra ? '\n       ' + extra : '')); }
 };
 
-/* As áreas úteis que medi na tela cheia, com o palco girado no retrato. */
+/* As áreas úteis da tela cheia, medidas no navegador: `.hc-rol`, que é o retângulo
+   onde a grade mora e o que esta conta recebe. Os quatro casos vêm de medir o painel
+   aberto em quatro tamanhos de janela, com a demonstração carregada (coluna de nomes
+   em 90px, de "Entrada / portaria").
+
+   O fixture anterior guardava 899x368 e dizia "com o palco girado no retrato": a tela
+   cheia girava a tabela, e não gira mais desde a rodada passada. Os números eram os de
+   um layout que morreu, e as expectativas daqui estavam calibradas para ele — então
+   mudaram com eles. */
 const TELAS = {
-  'telefone estreito': { largura: 784,  altura: 316 },
-  'telefone':          { largura: 899,  altura: 368 },
-  'tablet':            { largura: 1008, altura: 724 },
-  'monitor':           { largura: 1424, altura: 856 }
+  'telefone no retrato':  { largura: 392,  altura: 791  },   // janela 412x915
+  'telefone na paisagem': { largura: 895,  altura: 288  },   // janela 915x412
+  'tablet':               { largura: 800,  altura: 1056 },   // janela 820x1180
+  'monitor':              { largura: 1420, altura: 776  }    // janela 1440x900
 };
 /* A largura da coluna de nomes vem medida do DOM — o grid a decide com
    `fit-content(26%)`. Aqui ela entra como número, que é o contrato da função: 96px é
@@ -58,22 +66,35 @@ console.log('\n=== A célula cresce com a tela ===');
 /* Um dia escolar inteiro: é o caso que motivou a tela cheia. No cartão, 172px da
    tabela ficavam fora da tela. */
 const dozeHoras = Object.keys(TELAS).map(k => lado(k, 12, 8));
-t('cresce do telefone estreito ao monitor',
+t('cresce do telefone ao monitor',
   dozeHoras.every((x, i) => i === 0 || x >= dozeHoras[i - 1]),
   JSON.stringify(dozeHoras));
-t('no telefone de 412px um dia de 12h cabe inteiro, sem rolar',
-  cabe('telefone', 12, 8), 'lado=' + lado('telefone', 12, 8));
-t('e a célula fica maior que os 34px do cartão',
-  lado('telefone', 12, 8) > 34, String(lado('telefone', 12, 8)));
-t('no tablet é maior ainda', lado('tablet', 12, 8) > lado('telefone', 12, 8),
-  lado('tablet', 12, 8) + ' vs ' + lado('telefone', 12, 8));
+/* Medido: num telefone, 12 horas e 8 locais vão ao piso nas duas orientações, e a
+   grade rola. Não é falha — é o que o piso existe para garantir: antes de encolher a
+   célula até não se ler mais, a tabela passa a rolar. O que a tela cheia ganha do
+   cartão neste caso é mostrar TODOS os locais, não caber tudo de uma vez. */
+t('no telefone, um dia de 12h com 8 locais vai ao piso',
+  lado('telefone no retrato', 12, 8) === M.CELULA_MIN
+  && lado('telefone na paisagem', 12, 8) === M.CELULA_MIN,
+  `${lado('telefone no retrato', 12, 8)} / ${lado('telefone na paisagem', 12, 8)}`);
+t('e aí ela rola, em vez de espremer a célula',
+  !cabe('telefone no retrato', 12, 8) && !cabe('telefone na paisagem', 12, 8));
+/* Com período mais curto a célula sai do piso no próprio telefone. */
+t('período mais curto já tira a célula do piso no telefone',
+  lado('telefone no retrato', 6, 6) > M.CELULA_MIN,
+  String(lado('telefone no retrato', 6, 6)));
+t('no tablet é maior ainda', lado('tablet', 12, 8) > lado('telefone no retrato', 12, 8),
+  lado('tablet', 12, 8) + ' vs ' + lado('telefone no retrato', 12, 8));
+/* Virar o aparelho troca os dois eixos, e com dia curto a paisagem ganha: a altura
+   deixa de ser o gargalo e a largura sobra. */
+t('virar o aparelho dá célula maior com dia curto',
+  lado('telefone na paisagem', 6, 4) > lado('telefone no retrato', 6, 4),
+  lado('telefone na paisagem', 6, 4) + ' vs ' + lado('telefone no retrato', 6, 4));
 
 console.log('\n=== O piso: encolher menos que isto não se lê ===');
-t('dia de 14h e 10 locais num telefone estreito vai ao piso',
-  lado('telefone estreito', 14, 10) === M.CELULA_MIN,
-  String(lado('telefone estreito', 14, 10)));
-t('e aí a grade rola, em vez de espremer a célula',
-  !cabe('telefone estreito', 14, 10));
+t('dia de 14h e 10 locais num telefone vai ao piso',
+  lado('telefone no retrato', 14, 10) === M.CELULA_MIN,
+  String(lado('telefone no retrato', 14, 10)));
 t('nunca abaixo do piso, nem no absurdo',
   M.ladoDaCelula({ largura: 100, altura: 100, horas: 24, locais: 30 }) === M.CELULA_MIN);
 
@@ -82,7 +103,8 @@ console.log('\n=== O teto: acima disto é quadrado vazio ===');
 t('período curto num monitor para no teto',
   lado('monitor', 6, 3) === M.CELULA_MAX, String(lado('monitor', 6, 3)));
 t('e no telefone também, quando sobra espaço',
-  lado('telefone', 4, 2) === M.CELULA_MAX, String(lado('telefone', 4, 2)));
+  lado('telefone no retrato', 3, 2) === M.CELULA_MAX,
+  String(lado('telefone no retrato', 3, 2)));
 t('nunca acima do teto',
   M.ladoDaCelula({ largura: 9000, altura: 9000, horas: 1, locais: 1 }) === M.CELULA_MAX);
 
@@ -97,17 +119,17 @@ t('com muitos locais manda a altura',
 console.log('\n=== Uma coluna de nomes mais larga aperta as células ===');
 /* Quem decide a largura dela é o grid, com `fit-content(26%)`; o que esta função
    precisa garantir é que o espaço tomado por ela saia do espaço das células. */
-/* Com 8 locais a ALTURA é que aperta, e aí a largura do nome não muda nada — foi o
-   que o primeiro teste pegou. Com poucos locais e muitas horas, quem aperta é a
-   largura, e só aí a coluna de nomes conta. */
+/* Só onde a LARGURA é o gargalo. Onde a altura aperta, o nome comprido não muda nada —
+   foi o que o primeiro teste pegou. Na paisagem, com muitas horas e poucos locais, a
+   largura é que manda, e é lá que a coluna de nomes conta. */
 t('onde a largura é que aperta, nome comprido deixa a célula menor',
-  lado('telefone', 15, 3, 220) < lado('telefone', 15, 3, 60),
-  lado('telefone', 15, 3, 220) + ' vs ' + lado('telefone', 15, 3, 60));
+  lado('telefone na paisagem', 15, 3, 220) < lado('telefone na paisagem', 15, 3, 60),
+  lado('telefone na paisagem', 15, 3, 220) + ' vs ' + lado('telefone na paisagem', 15, 3, 60));
 t('onde a altura é que aperta, a coluna de nomes não muda a célula',
-  lado('telefone', 12, 8, 220) === lado('telefone', 12, 8, 60),
-  lado('telefone', 12, 8, 220) + ' vs ' + lado('telefone', 12, 8, 60));
+  lado('tablet', 6, 12, 220) === lado('tablet', 6, 12, 60),
+  lado('tablet', 6, 12, 220) + ' vs ' + lado('tablet', 6, 12, 60));
 t('e nem assim abaixo do piso',
-  lado('telefone estreito', 16, 10, 240) === M.CELULA_MIN);
+  lado('telefone no retrato', 16, 10, 240) === M.CELULA_MIN);
 
 console.log('\n=== Bordas ===');
 t('zero hora não divide por zero',
@@ -129,6 +151,62 @@ t('a tela cheia mostra todos', M.agregaPorHoraLocal(ocs, Infinity).linhas.length
   String(M.agregaPorHoraLocal(ocs, Infinity).linhas.length));
 t('e as horas são as mesmas nos dois',
   M.agregaPorHoraLocal(ocs).horas.join() === M.agregaPorHoraLocal(ocs, Infinity).horas.join());
+
+console.log('\n=== Qual dos dois horários decide o eixo da tabela ===');
+/* `quandoISO` é quando o fato aconteceu, informado por quem registrou; `criadoEm` é
+   quando o registro foi lançado. A tabela tem de plotar o primeiro: a Miss lança no fim
+   do turno, que é quando dá, e um mapa de calor do horário do PREENCHIMENTO não
+   responde a pergunta nenhuma.
+
+   É `quandoDe` que decide, e os dois sentidos ficam travados aqui. */
+const dezEDezessete = { quandoISO:new Date(2026, 10, 10, 10, 20).toISOString(),
+                        criadoEm: new Date(2026, 10, 10, 17,  5).toISOString() };
+t('com os dois, vale a hora do ocorrido', M.quandoDe(dezEDezessete).getHours() === 10,
+  String(M.quandoDe(dezEDezessete).getHours()));
+t('e a tabela põe o registro às 10h',
+  M.agregaPorHoraLocal([{ ...dezEDezessete, local:'Pátio externo' }]).horas.join() === '10');
+/* Registro antigo, de antes de o campo existir: cair em `criadoEm` é melhor que
+   desaparecer da tabela. */
+const soLancamento = { criadoEm: new Date(2026, 10, 10, 17, 5).toISOString() };
+t('sem a hora do ocorrido, cai na do lançamento',
+  M.quandoDe(soLancamento).getHours() === 17, String(M.quandoDe(soLancamento).getHours()));
+t('sem nenhum dos dois, não entra na tabela',
+  M.quandoDe({}) === null && M.agregaPorHoraLocal([{}, {}]).total === 0);
+t('data inválida não passa por data',
+  M.quandoDe({ quandoISO:'ontem de manhã', criadoEm:soLancamento.criadoEm }).getHours() === 17);
+
+console.log('\n=== O que o modo rápido fazia com a mesma tarde ===');
+/* Os MESMOS vinte registros, gravados de dois jeitos. Com o que o formulário pergunta
+   hoje, cada um leva o seu local e a sua hora. Com os padrões que o modo rápido usava —
+   local vazio e a hora do envio —, os vinte viram uma célula só.
+
+   Não é a tabela que fica pobre: ela passa a afirmar que tudo aconteceu num lugar
+   chamado "Não informado", todo dia à mesma hora. Este caso fica aqui como medida do
+   que estava em jogo. */
+const LOCAIS_TARDE = ['Pátio externo', 'Sala de aula', 'Refeitório', 'Parque de areia', 'Corredor'];
+const comPergunta = [], semPergunta = [];
+const envio = new Date(2026, 10, 10, 17, 5);
+for(let i = 0; i < 20; i++){
+  const hora = 8 + (i % 9);
+  const local = LOCAIS_TARDE[i % LOCAIS_TARDE.length];
+  comPergunta.push({ local, quandoISO:new Date(2026, 10, 10, hora, 10).toISOString(),
+                     criadoEm: envio.toISOString() });
+  /* O que `app.iniciar` gravava sem perguntar: local vazio, e quandoISO = agora. */
+  semPergunta.push({ local:'', quandoISO: envio.toISOString(), criadoEm: envio.toISOString() });
+}
+const g1 = M.agregaPorHoraLocal(comPergunta, Infinity);
+const g2 = M.agregaPorHoraLocal(semPergunta, Infinity);
+t('perguntando: nove colunas de hora', g1.horas.length === 9, JSON.stringify(g1.horas));
+t('perguntando: cinco locais reais', g1.linhas.length === 5,
+  JSON.stringify(g1.linhas.map(l => l.local)));
+t('sem perguntar: uma coluna só', g2.horas.length === 1, JSON.stringify(g2.horas));
+t('sem perguntar: uma linha, chamada "Não informado"',
+  g2.linhas.length === 1 && g2.linhas[0].local === 'Não informado',
+  JSON.stringify(g2.linhas.map(l => l.local)));
+t('sem perguntar: os vinte numa célula',
+  g2.max === 20 && g2.linhas[0].celulas[0] === 20, JSON.stringify(g2.linhas[0]));
+t('e os dois somam os mesmos vinte registros',
+  g1.total === 20 && g2.total === 20, `${g1.total} / ${g2.total}`);
 
 console.log(falhas
   ? `\n=== ${falhas} de ${total} FALHARAM ===`
