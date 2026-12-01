@@ -7,6 +7,17 @@
 
    `TELAS` são as de depois do login; `TELAS_FORA`, as de antes. */
 
+/* As telas de depois do login se alcançam por `app.ir(...)` e não precisam de
+   endereço; as de antes precisam, porque começam recarregando a página. O endereço
+   vinha de uma constante do arquivo de origem e não veio junto na mudança — a
+   varredura estourou com "BASE is not defined" ao chegar nelas, com as 23 telas
+   logadas já varridas. Fica declarado aqui, como em toda suíte do projeto. */
+const BASE = process.env.BASE_TESTE || 'http://localhost:8222/';
+
+/* `instrumentar` também veio de fora junto com o bloco: a tela de entrada é recarregada
+   do zero, e sem reinstrumentar a página os toques seguintes não seriam contados. */
+import { instrumentar } from './toque.mjs';
+
 /* Como se chega em cada tela. As que precisam de contexto dizem como consegui-lo. */
 export const TELAS = {
   home:       p => p.evaluate(() => app.ir('home')),
