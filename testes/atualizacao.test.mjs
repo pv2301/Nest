@@ -13,7 +13,7 @@ import { readdirSync, existsSync, readFileSync } from 'node:fs';
 import { versaoNova, decidirAtualizacao, commitDe, SEGUNDOS_AVISO,
          CHAVE_PENDENTE, CHAVE_RECARREGADO, ARQUIVOS_DO_APP }
   from '../assets/js/atualizacao.mjs';
-import { COMMIT, PUBLICADO } from '../assets/js/versao-carimbada.mjs';
+import { VERSAO, COMMIT, PUBLICADO } from '../assets/js/versao-carimbada.mjs';
 
 let falhas = 0, total = 0;
 const t = (nome, cond, extra) => {
@@ -100,6 +100,21 @@ t('e a data de publicação também',
   PUBLICADO === servido.publicado, `código ${PUBLICADO} vs servidor ${servido.publicado}`);
 t('o carimbo do código não está vazio', !!COMMIT && !!PUBLICADO,
   JSON.stringify({ COMMIT, PUBLICADO }));
+
+/* O número é o terceiro carimbo, e mora em três arquivos. `npm run versao` escreve os
+   três; quem editar um à mão faz a tela mostrar um número que não corresponde ao
+   código no ar. */
+const pacote = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+t('o número da versão é o mesmo nos três arquivos',
+  VERSAO === servido.versao && VERSAO === pacote.version,
+  `código ${VERSAO} · servidor ${servido.versao} · package ${pacote.version}`);
+t('e tem a forma de três números',
+  /^\d+\.\d+\.\d+$/.test(VERSAO || ''), String(VERSAO));
+/* O número é para gente; quem decide se há versão nova é o commit. Dois builds podem
+   compartilhar o número, e nem por isso são o mesmo código. */
+t('a comparação não olha o número, olha o commit',
+  versaoNova({ commit:'aaa1111', versao:'0.1.1' }, { commit:'bbb2222', versao:'0.1.1' })
+  && !versaoNova({ commit:'aaa1111', versao:'0.1.1' }, { commit:'aaa1111', versao:'9.9.9' }));
 /* Com os dois iguais, um aparelho em dia não vê aviso nenhum. */
 t('código em dia com o servidor não acusa versão nova',
   !versaoNova({ commit:COMMIT }, servido));

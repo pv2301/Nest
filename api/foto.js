@@ -24,8 +24,8 @@ const { ErroApi } = A;
    regras.mjs é .mjs justamente para este arquivo, que é CommonJS, conseguir
    carregá-lo por import dinâmico. */
 let _regras = null;
-const diasRetencao = async () =>
-  ((_regras = _regras || import('../assets/js/regras.mjs')), (await _regras).RETENCAO_FOTO_DIAS);
+const regras = () => (_regras = _regras || import('../assets/js/regras.mjs'));
+const diasRetencao = async () => (await regras()).RETENCAO_FOTO_DIAS;
 const TAMANHO_MAX = 6 * 1024 * 1024;
 const TIPOS = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
@@ -38,14 +38,24 @@ function obterBlob(){
   return blob;
 }
 
-/** A pessoa pode ver ou mexer no anexo deste registro? */
+/** A pessoa pode ver ou mexer no anexo deste registro?
+
+    É a mesma regra que decide quem vê o REGISTRO: `quemVe`, de regras.mjs. Tem de ser
+    a mesma, e por um tempo não foi — esta função se contentava com a turma da Miss
+    aparecer em qualquer ponto da cadeia, inclusive ainda na fila atrás de outra turma.
+    Medido: a Miss da turma em espera não via o registro na listagem e mesmo assim
+    recebia a imagem dele, com 200.
+
+    Pela interface não dava para chegar lá, porque o id do anexo não chega a quem não
+    vê o registro. Mas a porta existia, e a regra mais frouxa governava o dado mais
+    sensível. Este projeto já fechou a mesma porta uma vez, no salvar; esta era a
+    última. */
 async function podeVer(eu, ocorrenciaId){
   if(eu.papel === 'gestao') return true;
-  const linha = await uma('SELECT dados, autor_login FROM ocorrencias WHERE id=$1', [ocorrenciaId]);
+  const linha = await uma('SELECT dados FROM ocorrencias WHERE id=$1', [ocorrenciaId]);
   if(!linha) return false;
-  if(linha.autor_login === eu.login) return true;
-  const o = linha.dados || {};
-  return !!(eu.turma && (o.chain || []).some(c => String(c.nivel).includes(eu.turma)));
+  const { quemVe } = await regras();
+  return quemVe(eu, linha.dados || {});
 }
 
 async function lerBinario(req){

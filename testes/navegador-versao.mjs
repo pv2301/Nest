@@ -16,7 +16,7 @@
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const { SEGUNDOS_AVISO } = await import('../assets/js/atualizacao.mjs');
-const { COMMIT } = await import('../assets/js/versao-carimbada.mjs');
+const { VERSAO, COMMIT } = await import('../assets/js/versao-carimbada.mjs');
 
 const BASE = process.env.BASE_TESTE || 'http://localhost:8222/';
 
@@ -37,10 +37,28 @@ const limparMarcas = p => p.evaluate(() => {
  const errs = []; p.on('pageerror', e => errs.push(e.message));
 
  await p.goto(BASE); await p.waitForTimeout(1500);
+
+ console.log('\n=== O número da versão aparece antes de entrar ===');
+ /* "Publicada em 26/11 às 15:45" obrigava a comparar duas datas de cabeça. Um número
+    se diz por telefone, e é o que se pede a quem relata um problema. */
+ const textoEntrada = await p.locator('#view').innerText();
+ ok(`a primeira tela, antes de entrar, mostra v${VERSAO}`,
+    textoEntrada.includes('v' + VERSAO), textoEntrada.slice(0, 200));
+ ok('e não mostra a data crua no lugar do número',
+    !/Vers[ãa]o publicada em/i.test(textoEntrada), textoEntrada.slice(0, 200));
+
  await p.fill('#g-nome', 'Tallita Lima'); await p.fill('#g-senha', 'Gestora2026');
  await p.fill('#g-senha2', 'Gestora2026'); await p.fill('#g-codigo', '424242');
  await p.click('button[type=submit]'); await p.waitForTimeout(2000);
  await p.click('text=Agora não'); await p.waitForTimeout(1200);
+
+ console.log('\n=== E também em "Como funciona" ===');
+ await p.evaluate(() => app.ir('ajuda')); await p.waitForTimeout(900);
+ const textoAjuda = await p.locator('#view').innerText();
+ ok(`a ajuda mostra v${VERSAO}`, textoAjuda.includes('v' + VERSAO), textoAjuda.slice(-200));
+ ok('com a data de publicação ao lado, não no lugar',
+    /v[\d.]+\s*·\s*publicada em/i.test(textoAjuda), textoAjuda.slice(-200));
+ await p.evaluate(() => app.ir('home')); await p.waitForTimeout(700);
 
  console.log('\n=== Código em dia: nada aparece ===');
  ok('entrou sem faixa de aviso', (await p.locator(FAIXA).count()) === 0);
@@ -181,6 +199,51 @@ const limparMarcas = p => p.evaluate(() => {
  await p.waitForTimeout(4000);
  ok('nenhum recarregamento a mais', depois === 0, String(depois));
  ok('e nenhuma faixa', (await p.locator(FAIXA).count()) === 0);
+
+ console.log('\n=== A atualização acontece ENQUANTO se loga ===');
+ /* O pedido: a verificação deixa de esperar o login. Com a tela de entrada à vista e
+    nada digitado, o aparelho atrasado se atualiza sozinho antes de a pessoa começar. */
+ await p.evaluate(() => app.sair()); await p.waitForTimeout(1200);
+ /* O servidor serve o commit novo UMA vez, e depois volta ao do código: é o que se
+    observa quando o recarregamento traz de fato o código novo. Servindo x4 sempre, a
+    segunda passada veria o aparelho ainda atrasado e mostraria a faixa — e o teste
+    acusaria um laço que não existe. */
+ await limparMarcas(p);
+ await p.evaluate(() => { localStorage.removeItem('reg.aparelho'); });
+ servindo = COMMIT;
+ fila = [COMMIT + 'x4'];
+ const recarregouNoLogin = new Promise(r => p.once('framenavigated', () => r(true)));
+ await p.reload();
+ ok('a tela de entrada recarrega sozinha, sem ninguém ter entrado',
+    await Promise.race([recarregouNoLogin, new Promise(r => setTimeout(r, 12000, false))]) === true);
+ await p.waitForTimeout(3500);
+ ok('e aplicou o commit novo',
+    (await guardado(p, 'reg.versaoRecarregada')) === COMMIT + 'x4',
+    await guardado(p, 'reg.versaoRecarregada'));
+ ok('sem passar pela faixa', !(await guardado(p, 'reg.versaoPendente')),
+    await guardado(p, 'reg.versaoPendente'));
+
+ console.log('\n=== Mas não apaga o que a pessoa já digitou ===');
+ /* Recarregar com o login e a senha meio digitados seria pior que o atraso. */
+ servindo = COMMIT;
+ await limparMarcas(p);
+ await p.goto(BASE); await p.waitForTimeout(2000);
+ await p.evaluate(() => app.ir('entrar')); await p.waitForTimeout(900);
+ await p.fill('#f-login', 'carolina.mendes');
+ await p.fill('#f-senha', 'uma senha a meio caminho');
+ let navegou2 = 0;
+ const contar2 = () => navegou2++;
+ p.on('framenavigated', contar2);
+ servindo = COMMIT + 'x5';
+ await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+ await p.waitForTimeout(5000);
+ ok('com texto digitado, NÃO recarrega', navegou2 === 0, String(navegou2));
+ ok('e o que foi digitado continua lá',
+    (await p.locator('#f-senha').inputValue()) === 'uma senha a meio caminho',
+    await p.locator('#f-senha').inputValue());
+ ok('mas avisa, para quem quiser atualizar na hora',
+    (await p.locator(FAIXA).count()) === 1);
+ p.off('framenavigated', contar2);
 
  ok('nenhum erro de JavaScript', errs.length === 0, errs.join(' | '));
  console.log(f.length ? `\n=== ${f.length} FALHARAM: ${f.join(', ')} ===` : '\n=== TUDO PASSOU ===');
