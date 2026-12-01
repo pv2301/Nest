@@ -102,10 +102,11 @@ export function paraCadeia(destinos){
 /** O que impede o envio, e em qual passo. Cada item diz o campo, para o campo poder
     se marcar em vez de a pessoa caçar na tela qual era.
 
-    `ctx` é opcional e leva `{ pendentes }`: quantas citações de nome ambíguas a
-    narrativa ainda deixa sem resposta. Quem acha as citações é citacoes.mjs, e quem
-    sabe o cadastro é quem chama — a tela e o servidor. Sem `ctx`, a regra é pulada:
-    é o que deixa um chamador que não conhece o cadastro usar o resto.
+    `ctx` é opcional e leva `{ pendentes, novo }`. `pendentes` é quantas citações de
+    nome ambíguas a narrativa ainda deixa sem resposta: quem acha as citações é
+    citacoes.mjs, e quem sabe o cadastro é quem chama — a tela e o servidor. Sem
+    `ctx`, a regra é pulada: é o que deixa um chamador que não conhece o cadastro usar
+    o resto. `novo` diz se o registro está nascendo, e vale para a regra do local.
 
     Travar o envio por isso é deliberado. Um registro gravado com citação ambígua
     pendente é um registro cujo relatório não sabe o que anonimizar, e é tarde para
@@ -124,6 +125,19 @@ export function oQueFalta(d, ctx){
     f.push({ passo:2, campo:'criancas', texto:'Selecionar ao menos uma criança' });
   else if(d.envolvidos.some(e => !e.papel))
     f.push({ passo:2, campo:'papel', texto:'Marcar o papel de cada criança' });
+  /* Onde aconteceu era opcional em todo lugar — nem esta regra o mencionava —, e o
+     modo rápido nunca perguntava. O resultado medido: vinte registros espalhados por
+     cinco locais caem todos na linha "Não informado" da tabela que a gestão usa para
+     decidir onde precisa de mais gente. Campo opcional é campo pulado.
+
+     Cobrado só ao CRIAR. Um registro antigo sem local tem de continuar podendo ser
+     corrigido, e ao abrir a correção o campo está lá para ser preenchido: assim o dado
+     antigo se recupera aos poucos, em vez de a regra travar justamente a tela que o
+     consertaria. */
+  if(ctx && ctx.novo && !String(d.local || '').trim())
+    f.push({ passo:3, campo:'local', texto:'Escolher onde aconteceu' });
+  if(d.local === OUTRO && !String(d.localOutro || '').trim())
+    f.push({ passo:3, campo:'localOutro', texto:'Escrever qual é o outro local' });
   if(String(d.desc || '').trim().length <= 8)
     f.push({ passo:3, campo:'descricao', texto:'Escrever a descrição do ocorrido' });
   if(!d.presenciou && !String(d.informanteNome || '').trim())

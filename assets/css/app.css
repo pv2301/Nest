@@ -382,6 +382,19 @@ textarea.input{min-height:96px;resize:vertical;line-height:1.55;font-size:14.5px
   background:var(--fg);color:var(--bg);padding:11px 18px;border-radius:99px;font-size:13px;font-weight:600;
   box-shadow:var(--shadow);z-index:50;max-width:min(92vw,420px);text-align:center}
 
+/* Aviso de versão nova: no alto e ao centro, flutuando como o toast — a faixa de modo
+   empurraria a tela inteira para baixo por trinta segundos.
+
+   Discreto por pedido: fonte menor que a do corpo, cor e fundo de superfície, sem o
+   tom de destaque. Mas é um botão, então a área de toque continua com 44px: quem
+   cresce é o espaçamento, não a letra. Mesma solução do botão "Usar exemplo". */
+.aviso-versao{position:fixed;left:50%;transform:translateX(-50%);
+  top:calc(9px + env(safe-area-inset-top,0px));
+  display:flex;align-items:center;justify-content:center;min-height:44px;
+  border:1px solid var(--line);background:var(--surface);color:var(--accent-text);
+  padding:0 16px;border-radius:99px;font-size:11.5px;font-weight:600;
+  box-shadow:var(--shadow);z-index:60;max-width:min(92vw,420px);text-align:center}
+
 /* ---------- marca ---------- */
 .seal{width:30px;height:30px;flex:none;display:block}
 .loginwrap{position:relative;padding:24px 2px 6px;overflow:hidden}
@@ -660,6 +673,11 @@ textarea.input{min-height:96px;resize:vertical;line-height:1.55;font-size:14.5px
 /* max-width, não width: uma foto pequena ampliada ocupa meia página impressa à toa. */
 .ficha-img{display:block;max-width:100%;max-height:420px;
   border:1px solid var(--line);border-radius:8px;background:var(--surface-2)}
+/* O anexo agora leva mais de uma imagem — uma por criança, mais a do ocorrido —,
+   então cada uma vem com a legenda de quem é. Sem a legenda, duas fotos lado a lado
+   num documento sem identificação não dizem nada a quem lê. */
+.ficha-fig{margin:0 0 12px}
+.ficha-fig figcaption{font-size:10.5px;color:var(--muted);margin-top:4px}
 /* Linha de assinatura: o comunicado volta assinado pelo responsável. */
 .ficha-assina{margin-top:26px}
 .ficha-assina span{display:block;border-top:1px solid var(--fg);max-width:280px}
@@ -667,7 +685,8 @@ textarea.input{min-height:96px;resize:vertical;line-height:1.55;font-size:14.5px
 
 @media print{
   /* Só a ficha vai para o papel: nada de barras, abas ou controles. */
-  .appbar, .tabbar, .modebar, #faixa, .naoimprime, .toast, .steps{display:none!important}
+  .appbar, .tabbar, .modebar, #faixa, .naoimprime, .toast, .steps,
+  .aviso-versao{display:none!important}
   html, body{height:auto;background:#fff;color:#000}
   body{display:block}
   .app{max-width:none;height:auto;border:0;border-radius:0;box-shadow:none;background:#fff;display:block}
@@ -681,6 +700,10 @@ textarea.input{min-height:96px;resize:vertical;line-height:1.55;font-size:14.5px
   .ficha-tab td{border-color:#ccc}
   .ficha section{break-inside:avoid}
   .ficha-img{max-height:95mm;border-color:#999}
+  /* A imagem e a legenda de quem é na mesma página: separadas, a legenda passa a
+     descrever a foto de cima. */
+  .ficha-fig{break-inside:avoid}
+  .ficha-fig figcaption{color:#444}
   .ficha-assina span{border-color:#000}
   .ficha-assina{break-inside:avoid}
   @page{margin:16mm}

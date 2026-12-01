@@ -157,6 +157,9 @@ const duvida = p => p.evaluate(() => {
  console.log('\n=== Respondendo, passa — e a resposta fica gravada ===');
  await p.evaluate(() => app.ir('wizard')); await p.waitForTimeout(600);
  await p.evaluate(() => app.irPasso(3)); await p.waitForTimeout(700);
+ /* Onde aconteceu passou a ser obrigatório ao criar; sem ele o envio seria recusado
+    por outro motivo, e o teste da citação não provaria nada. */
+ await escolher(p, 'local', 'Refeitório'); await p.waitForTimeout(400);
  const campoCit = await p.evaluate(() => {
    const cp = [...document.querySelectorAll('.cl-campo')].find(x => /cit-/.test(x.id));
    return cp ? cp.id.replace(/^cp-/, '') : null;

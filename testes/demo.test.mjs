@@ -60,7 +60,8 @@ await chamar('salvarAluno', { aluno:{ id:'c1', nome:'Criança Real', turma:'Mate
 await chamar('criarConta', { nome:'Pessoa Real', login:'pessoa.real', chave:'b'.repeat(64), papel:'miss' });
 await chamar('atualizarConta', { login:'pessoa.real', patch:{ status:'ativo', aprovadoPor:'demonstração' } });
 await chamar('salvarOcorrencia', { ocorrencia:{ id:'5000', categoria:'Acidente',
-  tipo:'Queda', sev:1, autorLogin:'tallita.lima', presenciou:true,
+  tipo:'Queda', sev:1, local:'Parque de areia',
+  autorLogin:'tallita.lima', presenciou:true,
   desc:'Caiu sentada na areia durante o brincar livre, sem marca visível.',
   envolvidos:[{ kid:'c1', papel:'Sofreu' }], chain:[] } });
 

@@ -90,13 +90,30 @@ async function entrarComo(p, login, senha){
  await escolher(p, 'papel-0', 'Sofreu'); await p.waitForTimeout(300);
  await p.evaluate(()=>app.irPasso(3)); await p.waitForTimeout(600);
 
+ await escolher(p, 'local', 'Pátio externo'); await p.waitForTimeout(350);
+
+ /* Um campo de foto por criança envolvida, mais um do ocorrido. Era um só para o
+    registro inteiro, e com duas crianças não havia como dizer de quem era a marca. */
+ const campos = await p.evaluate(() => [...document.querySelectorAll('input[type=file]')]
+   .map(e => e.id));
+ ok('há um campo de foto por criança, mais o do ocorrido',
+    campos.length === 2 && campos.includes('w-foto-ctx'), JSON.stringify(campos));
+ ok('e o da criança leva o id dela no campo',
+    campos.some(id => id !== 'w-foto-ctx' && id.startsWith('w-foto-')), JSON.stringify(campos));
+ ok('o rótulo de cada campo diz de quem é a imagem',
+    await p.evaluate(() => {
+      const blocos = [...document.querySelectorAll('input[type=file]')]
+        .map(e => e.closest('.card').innerText);
+      return blocos.length === 2 && blocos.some(x => /Do ocorrido/i.test(x));
+    }));
+
  /* A foto pode vir da galeria. Com `capture` o navegador abre a câmera direto e não
     oferece o carretel — e a foto da lesão quase sempre já foi tirada na hora do
     atendimento, por quem estava com a criança. */
  const foto = await p.evaluate(() => {
-   const e = document.getElementById('w-foto');
+   const e = document.getElementById('w-foto-ctx');
    return e && { capture: e.getAttribute('capture'), accept: e.getAttribute('accept'),
-                 rotulo: (document.querySelector('label[for="w-foto"]') || {}).textContent || '' };
+                 rotulo: (document.querySelector('label[for="w-foto-ctx"]') || {}).textContent || '' };
  });
  ok('o campo de foto não força a câmera', !!foto && foto.capture === null, JSON.stringify(foto));
  ok('e aceita qualquer imagem', !!foto && foto.accept === 'image/*', JSON.stringify(foto));
@@ -106,9 +123,17 @@ async function entrarComo(p, login, senha){
     escola vai direto para a galeria. O rótulo não pode prometer o que não acontece. */
  ok('e NÃO promete tirar foto, que o aparelho não oferece',
     !!foto && !/tirar foto/i.test(foto.rotulo), foto && foto.rotulo);
- ok('o aviso sobre o que fotografar fica',
-    !!foto && /região da lesão/i.test(foto.rotulo) && /sem rosto/i.test(foto.rotulo),
-    foto && foto.rotulo);
+ /* O campo do ocorrido pede o contrário do campo da criança: ali o aviso é não
+    enquadrar criança nenhuma. O aviso da lesão fica no campo da criança. */
+ ok('o campo do ocorrido avisa para não enquadrar crianças',
+    !!foto && /sem crianças/i.test(foto.rotulo), foto && foto.rotulo);
+ ok('e o campo da criança avisa sobre a região da lesão',
+    await p.evaluate(() => {
+      const id = [...document.querySelectorAll('input[type=file]')]
+        .map(e => e.id).find(x => x !== 'w-foto-ctx');
+      const l = document.querySelector(`label[for="${id}"]`);
+      return !!l && /região da lesão/i.test(l.textContent) && /sem rosto/i.test(l.textContent);
+    }));
 
  await p.fill('#w-desc','Texto origihal com erro de digitacao.'); await p.waitForTimeout(400);
  await p.evaluate(()=>app.irPasso(4)); await p.waitForTimeout(600);

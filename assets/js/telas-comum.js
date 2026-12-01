@@ -15,6 +15,53 @@ const tipoDe = o => o.tipo === OUTRO && o.tipoOutro ? o.tipoOutro : o.tipo;
 const localDe = o => o.local === OUTRO && o.localOutro ? o.localOutro : (o.local || 'Não informado');
 const quandoTexto = o => o.quandoISO ? quandoLegivel(o.quandoISO) : (o.quando || '—');
 
+/* ---------------------------------------------------------------- acompanhamento */
+
+/* Havia um botão "Registrar comunicação com a família" que escrevia, em `acomp`,
+   "Família comunicada em <data e hora>". O botão saiu por não ser necessário, e a
+   frase não deve mais aparecer em tela nem no papel.
+
+   `acomp` não é só isso: carrega também "Definir encaminhamento · X", posto pela
+   ciência da gestão, e o acompanhamento que a escola escreve. Então o que sai é UMA
+   frase, reconhecida pelo texto exato que o sistema gerava — não um filtro que
+   adivinhe assunto, que apagaria conteúdo legítimo sem avisar.
+
+   Registro antigo que só tenha essa frase fica sem acompanhamento, e a seção some. */
+const FRASE_COMUNICADO = /^\s*Família comunicada em .*$/mu;
+
+function acompanhamento(o){
+  const t = String((o && o.acomp) || '').replace(FRASE_COMUNICADO, '').trim();
+  return t;
+}
+
+/* ---------------------------------------------------------------- os dois horários */
+
+/* `quandoISO` é quando o fato aconteceu, informado por quem registrou; `criadoEm` é
+   quando o registro foi lançado no sistema. São campos separados desde sempre, e a
+   tabela do "Quando e Onde" já usa o primeiro — mas `criadoEm` não aparecia em tela
+   nenhuma de registro, só em conta de usuário. Um registro lançado sete horas depois
+   parecia, em toda tela, uma ocorrência da hora do lançamento, e não havia como
+   distinguir um do outro olhando.
+
+   Dez minutos de folga: abaixo disso a diferença é o tempo de preencher o formulário,
+   e as duas linhas diriam a mesma coisa duas vezes. */
+const FOLGA_LANCAMENTO_MS = 10 * 60 * 1000;
+
+/** Houve atraso digno de nota entre o ocorrido e o lançamento? */
+function lancadoDepois(o){
+  if(!o || !o.quandoISO || !o.criadoEm) return false;
+  const dif = new Date(o.criadoEm) - new Date(o.quandoISO);
+  return Number.isFinite(dif) && dif >= FOLGA_LANCAMENTO_MS;
+}
+
+/** O horário como ele vai na tela: o do ocorrido e, quando o lançamento foi bem
+    depois, também o do lançamento. O primeiro valor fica na mesma posição de antes,
+    então nenhuma tela passa a dizer outra coisa. */
+function quandoDoisTextos(o, formatar = quandoLegivel){
+  const base = o.quandoISO ? formatar(o.quandoISO) : (o.quando || '—');
+  return lancadoDepois(o) ? `${base} · lançado ${formatar(o.criadoEm)}` : base;
+}
+
 function statusPill(o){
   if(o.status === 'concluido')      return '<span class="pill done">&check; Concluído</span>';
   if(o.status === 'acompanhamento') return '<span class="pill follow">Em acompanhamento</span>';
@@ -173,4 +220,5 @@ export function blocoCitacoes(pendentes, aoResponder){
   </div>`;
 }
 
-export { sevTag, tipoDe, localDe, quandoTexto, statusPill, itemHTML, vazio, primeirosPassos };
+export { sevTag, tipoDe, localDe, quandoDoisTextos, lancadoDepois, acompanhamento,
+         statusPill, itemHTML, vazio, primeirosPassos };

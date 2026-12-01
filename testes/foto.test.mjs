@@ -93,6 +93,7 @@ await chamarApi('configurar', { nome:'Tallita Lima', login:'tallita.lima', chave
 await chamarApi('entrar', { login:'tallita.lima', chave:CHAVE_G });
 await chamarApi('salvarTurma', { turma:{ id:'t1', nome:'Verde' } });
 await chamarApi('salvarAluno', { aluno:{ id:'c1', nome:'Helena Souza', turma:'Verde' } });
+await chamarApi('salvarAluno', { aluno:{ id:'c2', nome:'Theo Martins', turma:'Verde' } });
 await chamarApi('criarConta', { nome:'Carolina Mendes', login:'carolina.mendes', chave:CHAVE_M, papel:'miss', turma:'Verde' });
 await chamarApi('atualizarConta', { login:'carolina.mendes', patch:{ status:'ativo' } });
 await chamarApi('criarConta', { nome:'Outra Pessoa', login:'outra.pessoa', chave:CHAVE_O, papel:'miss', turma:'Roxa' });
@@ -104,7 +105,7 @@ await chamarApi('entrar', { login:'carolina.mendes', chave:CHAVE_M });
 const cookieMiss = cookie;
 await chamarApi('salvarOcorrencia', { ocorrencia:{
   id:'7001', categoria:'Incidente', tipo:'Mordida', sev:2,
-  autorLogin:'carolina.mendes', presenciou:true,
+  local:'Pátio externo', autorLogin:'carolina.mendes', presenciou:true,
   desc:'Mordida no braço durante o brincar livre, sem rompimento da pele.',
   envolvidos:[{ kid:'c1', papel:'Sofreu', turma:'Verde' }],
   chain:[{ nivel:'Carolina Mendes (Turma Verde)', st:'ok' },{ nivel:'Gestão', st:'now' }] } });
@@ -156,12 +157,123 @@ r = await chamarFoto('GET', { id: fotoId });
 t('leitura depois do expurgo explica o motivo',
   !r.ok && r.http === 404 && /retenção/i.test(r.erro), JSON.stringify(r));
 
+/* O expurgo apagava o arquivo e a linha e deixava o registro afirmando que tinha foto:
+   a tela pedia uma imagem que não existia mais e desenhava um quadro quebrado. O campo
+   que explicaria era lido em três telas e nunca escrito em nenhuma. */
+r = await chamarApi('ocorrencias');
+let oc7001 = (r.dados || []).find(o => o.id === '7001') || {};
+t('o registro ficou sabendo que a retenção levou a imagem',
+  !!oc7001.fotosPurgadas && oc7001.fotosPurgadas.quantas === 1,
+  JSON.stringify(oc7001.fotosPurgadas));
+t('com a data em ISO, para o aparelho de quem lê formatar no fuso dele',
+  !isNaN(new Date((oc7001.fotosPurgadas || {}).em)), (oc7001.fotosPurgadas || {}).em);
+t('e a lista de imagens do registro ficou vazia',
+  Array.isArray(oc7001.fotos) && oc7001.fotos.length === 0, JSON.stringify(oc7001.fotos));
+
 console.log('\n=== Preservação pela gestão ===');
+/* Antes este teste marcava `preservado` por SQL direto, e passava — mas o botão da
+   tela gravava a marca no JSON da ocorrência, e o expurgo lê a coluna do anexo. Agora
+   o teste usa o mesmo caminho da tela: se ele voltar a divergir, isto reprova. */
 r = await chamarFoto('POST', { ocorrencia:'7001' }, { corpo:IMAGEM, tipo:'image/jpeg' });
 const id2 = r.dados.id;
-await _db.consultar('UPDATE anexos SET preservado = true WHERE id = $1', [id2]);
+
+cookie = cookieMiss;
+r = await chamarApi('ajustarAnexo', { id:id2, preservado:true });
+t('Miss NÃO preserva anexo', !r.ok && r.codigo === 'permissao' && r.http === 403,
+  JSON.stringify(r));
+
+cookie = cookieGestao;
+r = await chamarApi('ajustarAnexo', { id:id2, preservado:true });
+t('gestão preserva pelo caminho da tela', r.ok === true, JSON.stringify(r));
 n = await foto.expurgar(depoisDoPrazo);
 t('anexo preservado sobrevive ao expurgo', n === 0 && arquivos.size === 1);
+
+r = await chamarApi('auditoria', { limite:40 });
+t('e a decisão de preservar entra na auditoria',
+  ((r.dados || {}).linhas || []).some(l => l.acao === 'preserva_foto'),
+  JSON.stringify(((r.dados || {}).linhas || []).slice(0, 4).map(l => l.acao)));
+
+console.log('\n=== Uma imagem por criança, mais a do ocorrido ===');
+cookie = cookieMiss;
+await chamarApi('salvarOcorrencia', { novo:true, ocorrencia:{
+  id:'7002', categoria:'Incidente', tipo:'Empurrão', sev:2, local:'Refeitório',
+  presenciou:true,
+  desc:'Disputa por um brinquedo no fim do lanche, sem queda e sem marca na pele.',
+  envolvidos:[{ kid:'c1', papel:'Sofreu', turma:'Verde' },
+              { kid:'c2', papel:'Causou', turma:'Verde' }] } });
+
+const env = async crianca => (await chamarFoto('POST',
+  crianca === null ? { ocorrencia:'7002' } : { ocorrencia:'7002', crianca },
+  { corpo:IMAGEM, tipo:'image/jpeg' }));
+
+r = await env('c1');
+const fHelena = r.dados && r.dados.id;
+t('imagem presa à primeira criança', r.ok === true && r.dados.kid === 'c1', JSON.stringify(r));
+r = await env('c2');
+const fTheo = r.dados && r.dados.id;
+t('e outra à segunda', r.ok === true && r.dados.kid === 'c2', JSON.stringify(r));
+r = await env(null);
+const fContexto = r.dados && r.dados.id;
+t('e uma do ocorrido, sem criança', r.ok === true && r.dados.kid === '', JSON.stringify(r));
+
+/* A marca decide o que o comunicado da família esconde: uma imagem presa a uma criança
+   que o registro não envolve seria uma imagem que a regra não saberia bloquear. Por
+   isso quem confere é o servidor, não a tela. */
+r = await env('c9');
+t('criança fora do registro é recusada',
+  !r.ok && r.codigo === 'dados' && r.http === 422, JSON.stringify(r));
+
+r = await chamarApi('ocorrencias');
+const oc7002 = () => ((r.dados || []).find(o => o.id === '7002') || {});
+t('as três imagens voltam com o registro, com o dono de cada uma',
+  oc7002().fotos.length === 3
+  && oc7002().fotos.filter(f => f.kid === 'c1').length === 1
+  && oc7002().fotos.filter(f => f.kid === 'c2').length === 1
+  && oc7002().fotos.filter(f => !f.kid).length === 1,
+  JSON.stringify(oc7002().fotos));
+t('todas nascem visíveis no registro e fora do relatório',
+  oc7002().fotos.every(f => f.noRegistro === true && f.noRelatorio === false),
+  JSON.stringify(oc7002().fotos.map(f => [f.noRegistro, f.noRelatorio])));
+
+console.log('\n=== Exibir ou esconder cada imagem ===');
+r = await chamarApi('ajustarAnexo', { id:fHelena, noRegistro:false });
+t('a Miss esconde uma imagem no registro', r.ok === true, JSON.stringify(r));
+r = await chamarApi('ocorrencias');
+t('e só aquela ficou escondida',
+  oc7002().fotos.find(f => f.id === fHelena).noRegistro === false
+  && oc7002().fotos.find(f => f.id === fTheo).noRegistro === true,
+  JSON.stringify(oc7002().fotos.map(f => [f.kid, f.noRegistro])));
+
+r = await chamarApi('ajustarAnexo', { id:fContexto, noRelatorio:true });
+r = await chamarApi('ocorrencias');
+t('ligar no relatório não mexe no registro',
+  oc7002().fotos.find(f => f.id === fContexto).noRelatorio === true
+  && oc7002().fotos.find(f => f.id === fContexto).noRegistro === true);
+
+/* Esconder não é proteger, e o código não finge que seja: quem pode abrir o registro
+   continua podendo ver a imagem. O que muda é o que aparece de entrada. */
+r = await chamarFoto('GET', { id: fHelena });
+t('escondida, a imagem continua legível por quem pode ver o registro',
+  r.http === 200 && Buffer.isBuffer(r.binario));
+
+cookie = '';
+await chamarApi('entrar', { login:'outra.pessoa', chave:CHAVE_O });
+r = await chamarApi('ajustarAnexo', { id:fTheo, noRegistro:false });
+t('Miss de outra turma não mexe na exibição',
+  !r.ok && r.codigo === 'permissao' && r.http === 403, JSON.stringify(r));
+
+console.log('\n=== Expurgo de um registro com três imagens ===');
+cookie = cookieGestao;
+const antesDoExpurgo = arquivos.size;
+n = await foto.expurgar(new Date(Date.now() + (DIAS + 2) * 864e5));
+t('as três saem juntas', n === 3, String(n));
+t('e os arquivos saíram do armazenamento', arquivos.size === antesDoExpurgo - 3,
+  `${arquivos.size} vs ${antesDoExpurgo - 3}`);
+r = await chamarApi('ocorrencias');
+t('o registro soma as três na marca da retenção',
+  oc7002().fotosPurgadas && oc7002().fotosPurgadas.quantas === 3,
+  JSON.stringify(oc7002().fotosPurgadas));
+t('e a imagem preservada continua lá', arquivos.size === 1, String(arquivos.size));
 
 console.log(falhas
   ? `\n=== ${falhas} de ${total} FALHARAM ===`

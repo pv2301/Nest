@@ -111,6 +111,19 @@ const ESQUEMA = [
   `ALTER TABLE contas ADD COLUMN IF NOT EXISTS recuperacao_hash TEXT`,
   `ALTER TABLE contas ADD COLUMN IF NOT EXISTS recuperacao_em TIMESTAMPTZ`,
 
+  /* Uma foto por criança envolvida, mais uma do ocorrido. A tabela já era uma linha
+     por anexo com `ocorrencia_id`, então várias por registro sempre couberam; o que
+     faltava era dizer de QUEM é cada imagem. `kid` vazio é a foto do ocorrido, que
+     não é de criança nenhuma. */
+  `ALTER TABLE anexos ADD COLUMN IF NOT EXISTS kid TEXT NOT NULL DEFAULT ''`,
+  /* Exibir ou não, por imagem: no registro e no relatório. Fica na linha do anexo, e
+     não no JSON da ocorrência, porque é propriedade da imagem e precisa valer para
+     quem abrir o registro depois — esconder uma imagem não é preferência de quem
+     está olhando. Não é controle de acesso: quem pode ver o registro pode ligar de
+     volta, e quem decide se a imagem sai é `podeVer`, como antes. */
+  `ALTER TABLE anexos ADD COLUMN IF NOT EXISTS mostrar_registro BOOLEAN NOT NULL DEFAULT true`,
+  `ALTER TABLE anexos ADD COLUMN IF NOT EXISTS mostrar_relatorio BOOLEAN NOT NULL DEFAULT false`,
+
   `ALTER TABLE alunos ADD COLUMN IF NOT EXISTS demo BOOLEAN NOT NULL DEFAULT false`,
   `ALTER TABLE turmas ADD COLUMN IF NOT EXISTS demo BOOLEAN NOT NULL DEFAULT false`,
   `ALTER TABLE contas ADD COLUMN IF NOT EXISTS demo BOOLEAN NOT NULL DEFAULT false`,

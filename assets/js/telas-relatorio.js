@@ -22,22 +22,59 @@ import { escolha } from './escolha.js';
 import { esc, SEAL, iniciais, dataCompleta, soData,
          posicaoNome, trocarNomes } from './util.js';
 import { SEVL } from './vocabulario.js';
-import { tipoDe, localDe, citacoesDo, pendentesDo, contextoDeCitacoes,
-         blocoCitacoes } from './telas-comum.js';
+import { tipoDe, localDe, acompanhamento, citacoesDo, pendentesDo,
+         contextoDeCitacoes, blocoCitacoes } from './telas-comum.js';
 
 app.abrirFicha = id => {
-  const o = S.ocs.find(x => x.id === id);
-  /* Nasce anonimizado: identificar é escolha deliberada, não o padrão. */
-  S.ficha = { id, destino:'interna', semIdentificar:true,
-    focoKid: (o && o.envolvidos && o.envolvidos[0]) ? o.envolvidos[0].kid : null,
-    incluirFoto:false, mencoes:[] };
+  /* Nasce anonimizado: identificar é escolha deliberada, não o padrão.
+
+     `nomeados` é quem sai NOMEADA — uma lista, e não uma criança só. Antes era um foco
+     único e só no comunicado da família: na ficha interna era tudo ou nada, sem jeito
+     de esconder duas e nomear a terceira. Vazio quer dizer ninguém nomeada, que é como
+     a ficha interna sempre nasceu.
+
+     Uma lista só, e não dois controles ("quem esconder" e "quem nomear"): são as duas
+     faces da mesma escolha, e dois controles poderiam se contradizer. */
+  S.ficha = { id, destino:'interna', semIdentificar:true, nomeados:[],
+    /* Por imagem, e por documento: a chave é o id do anexo. Vazio quer dizer "como a
+       imagem está marcada", que é de onde a escolha parte. */
+    fotos:{}, mencoes:[] };
   ir('ficha');
 };
 
-app.fichaDestino = d => { S.ficha.destino = d; render(); };
+app.fichaDestino = d => {
+  S.ficha.destino = d;
+  /* O comunicado da família sempre nomeou a criança daquela família: sem ninguém
+     nomeado, ele falaria de "Criança A" para a própria casa dela. Então, ao entrar no
+     comunicado sem escolha feita, a primeira envolvida entra nomeada — e dá para
+     trocar, ou acrescentar. */
+  if(d === 'familia' && !(S.ficha.nomeados || []).length){
+    const o = S.ocs.find(x => x.id === S.ficha.id);
+    const primeira = ((o && o.envolvidos) || [])[0];
+    if(primeira && primeira.kid) S.ficha.nomeados = [primeira.kid];
+  }
+  render();
+};
 app.fichaAnonima = () => { S.ficha.semIdentificar = !S.ficha.semIdentificar; render(); };
-app.fichaFoco = k => { S.ficha.focoKid = k; render(); };
-app.fichaFoto = () => { S.ficha.incluirFoto = !S.ficha.incluirFoto; render(); };
+
+/** Liga ou desliga o nome de uma criança neste documento. */
+app.fichaNomeada = kid => {
+  const n = S.ficha.nomeados || (S.ficha.nomeados = []);
+  const i = n.indexOf(kid);
+  if(i >= 0) n.splice(i, 1); else n.push(kid);
+};
+
+/** Esta criança sai nomeada? Com a marca desligada, todas saem. */
+const nomeada = kid => !S.ficha.semIdentificar
+  || (S.ficha.nomeados || []).includes(kid);
+
+app.fichaFoto = id => {
+  const o = S.ocs.find(x => x.id === S.ficha.id);
+  const f = o && (o.fotos || []).find(x => x.id === id);
+  if(!f) return;
+  S.ficha.fotos = { ...(S.ficha.fotos || {}), [id]: !incluida(f) };
+  render();
+};
 
 /* Confirmar aqui, e não só no formulário, porque dois casos chegam a esta tela sem
    resposta: o registro escrito antes desta versão, e o nome que era único quando foi
@@ -80,7 +117,7 @@ const rotuloPara = i => i < 26 ? 'Criança ' + String.fromCharCode(65 + i) : 'Cr
 
 /** Todo o texto livre que vai ao papel. É aqui que os nomes se escondiam. */
 const textosDoRegistro = o => [
-  o.desc, textoFamilia(o), o.acomp,
+  o.desc, textoFamilia(o), acompanhamento(o),
   ...(o.chain || []).map(c => c.parecer)
 ].filter(Boolean).join('\n');
 
@@ -95,8 +132,6 @@ const textosDoRegistro = o => [
     só do texto, e o que a Miss confirmou ao escrever vale aqui. Antes cada tela lia o
     texto por conta própria, e era disso que vinha a terceira criança no relatório. */
 function mapaDeNomes(o){
-  const f = S.ficha;
-  const nomeada = f.destino === 'familia' ? f.focoKid : null;
   const mapa = [];
   const vistos = new Set();
 
@@ -104,14 +139,16 @@ function mapaDeNomes(o){
     if(!e.kid || vistos.has(e.kid)) continue;
     vistos.add(e.kid);
     mapa.push({ kid:e.kid, nome:aluno(e.kid).nome, rotulo:rotuloPara(mapa.length),
-                nomeada: e.kid === nomeada, citada:false });
+                nomeada: nomeada(e.kid), citada:false });
   }
 
   for(const c of citacoesDo(textosDoRegistro(o), o, mencoesDa(o))){
     if(!c.kid || vistos.has(c.kid)) continue;
     vistos.add(c.kid);
+    /* Quem só é citada na narrativa também pode ser nomeada ou escondida: é um nome de
+       criança no papel, e a decisão é a mesma. */
     mapa.push({ kid:c.kid, nome:aluno(c.kid).nome, rotulo:rotuloPara(mapa.length),
-                nomeada:false, citada:true, motivo:c.motivo });
+                nomeada: nomeada(c.kid), citada:true, motivo:c.motivo });
   }
 
   return mapa;
@@ -172,7 +209,7 @@ function avisoVazamento(o, texto){
   if(S.ficha.semIdentificar) return '';
   const alvo = String(texto || '');
   const nomes = (o.envolvidos || [])
-    .filter(e => e.kid !== S.ficha.focoKid)
+    .filter(e => !nomeada(e.kid))
     .map(e => aluno(e.kid).nome)
     .filter(nome => nome && posicaoNome(alvo, nome) >= 0);
   if(!nomes.length) return '';
@@ -236,13 +273,65 @@ app.imprimirFicha = async () => {
   window.print();
 };
 
-/* ---------------------------------------------------------------- anexo */
-function anexo(o){
-  if(!o.foto || o.fotoPurgada || !S.ficha.incluirFoto) return '';
-  const url = o.fotoId ? Store.urlFoto(o.fotoId) : null;
+/* ---------------------------------------------------------------- anexos */
+
+/** As imagens que PODEM entrar neste documento.
+
+    No comunicado da família de uma criança, a imagem de OUTRA criança não é opção —
+    não é "desmarcada por padrão", é indisponível. É a mesma régua do nome, e mais
+    severa de propósito: uma fotografia identifica mais que um nome, e não existe
+    rótulo "Criança B" que anonimize uma imagem. A foto do ocorrido, que não tem
+    criança, segue disponível.
+
+    Na ficha interna entram todas: ela não sai da escola. */
+function fotosPossiveis(o){
+  const todas = (o.fotos || []).filter(x => x && x.id);
+  if(S.ficha.destino !== 'familia') return todas;
+  return todas.filter(x => !x.kid || nomeada(x.kid));
+}
+
+/** Esta imagem vai neste documento? A marca gravada na imagem é o ponto de partida; o
+    que se escolhe aqui vale para o documento que está sendo gerado. */
+function incluida(f){
+  const escolhido = (S.ficha.fotos || {})[f.id];
+  return escolhido === undefined ? !!f.noRelatorio : !!escolhido;
+}
+
+const fotosDoDocumento = o => fotosPossiveis(o).filter(incluida);
+
+function anexo(o, mapa){
+  const fotos = fotosDoDocumento(o);
+  if(!fotos.length) return '';
   return `<section class="ficha-anexo"><h2>Anexo</h2>
-    ${url ? `<img class="ficha-img" src="${esc(url)}" alt="Registro fotográfico do ocorrido">`
-          : `<p class="ficha-texto">1 fotografia arquivada no sistema.</p>`}</section>`;
+    ${fotos.map(f => {
+      const url = Store.urlFoto(f.id);
+      const quem = f.kid ? nomeNaFicha(f.kid, mapa) : 'do ocorrido';
+      return url
+        ? `<figure class="ficha-fig"><img class="ficha-img" src="${esc(url)}" alt="Registro fotográfico ${esc(quem)}">
+             <figcaption>${esc(quem)}</figcaption></figure>`
+        : `<p class="ficha-texto">1 fotografia ${esc(quem)}, arquivada no sistema.</p>`;
+    }).join('')}</section>`;
+}
+
+/** Os interruptores, um por imagem disponível. */
+function controleFotos(o){
+  const todas = (o.fotos || []);
+  if(!todas.length) return '';
+  const possiveis = fotosPossiveis(o);
+  const foraDeAlcance = todas.length - possiveis.length;
+  return `<div><p class="sec-label">Imagens</p><div class="stack s8">
+    ${possiveis.map(x => `<button class="switch" aria-pressed="${incluida(x)}"
+      onclick="app.fichaFoto('${esc(x.id)}')">
+      <span class="grow"><span style="display:block;font-size:13px;font-weight:600">${esc(x.kid ? aluno(x.kid).nome : 'Do ocorrido')}</span>
+      <span class="fs11 muted">${incluida(x) ? 'vai no documento' : 'fica fora'}${
+        x.noRegistro ? '' : ' · escondida no registro'}</span></span>
+      <span class="track"></span></button>`).join('')}
+    ${!possiveis.length
+      ? `<p class="fs12 muted" style="margin:0">Nenhuma imagem pode entrar neste documento.</p>` : ''}
+    ${foraDeAlcance ? `<p class="fs11 muted" style="margin:0">${foraDeAlcance === 1
+      ? 'Uma imagem é de outra criança e não entra num comunicado de família.'
+      : esc(String(foraDeAlcance)) + ' imagens são de outras crianças e não entram num comunicado de família.'}</p>` : ''}
+  </div></div>`;
 }
 
 /* ---------------------------------------------------------------- ficha interna */
@@ -266,8 +355,12 @@ function fichaInterna(o, mapa){
         <dt>Categoria</dt><dd>${esc(o.categoria || '—')}</dd>
         <dt>Tipo</dt><dd>${esc(tipoDe(o))}</dd>
         <dt>Gravidade</dt><dd>${esc(SEVL[o.sev] || '—')}</dd>
-        <dt>Data e hora</dt><dd>${esc(quandoFicha(o))}</dd>
+        <dt>Data e hora do ocorrido</dt><dd>${esc(quandoFicha(o))}</dd>
         <dt>Local</dt><dd>${esc(localDe(o))}</dd>
+        <!-- Os dois horários, sempre, e não só quando diferem muito: esta é a ficha
+             que fica no arquivo da escola, e quem a ler meses depois não tem como
+             perguntar se aquele horário era o do fato ou o do lançamento. -->
+        <dt>Lançado no sistema</dt><dd>${esc(o.criadoEm ? dataCompleta(o.criadoEm) : '—')}</dd>
         <dt>Registrado por</dt><dd>${esc(o.autor)}</dd>
         <dt>Origem</dt><dd>${o.presenciou ? 'Presenciado por quem registrou'
           : 'Relato de ' + esc((o.informante && o.informante.nome) || '—') +
@@ -301,8 +394,11 @@ function fichaInterna(o, mapa){
         : '<p class="ficha-texto">Nenhuma providência registrada.</p>'}
     </section>
 
-    ${o.acomp ? `<section><h2>${sec()} · Comunicação e acompanhamento</h2>
-      <p class="ficha-texto">${esc(comoSai(o.acomp, mapa))}</p></section>` : ''}
+    <!-- "Comunicação e acompanhamento" virou só "Acompanhamento": comunicação com a
+         família deixou de ser registrada pelo sistema, e o título prometia um campo
+         que não existe mais. -->
+    ${acompanhamento(o) ? `<section><h2>${sec()} · Acompanhamento</h2>
+      <p class="ficha-texto">${esc(comoSai(acompanhamento(o), mapa))}</p></section>` : ''}
 
     <section>
       <h2>${sec()} · Ciência</h2>
@@ -319,7 +415,7 @@ function fichaInterna(o, mapa){
       </table>
     </section>
 
-    ${anexo(o)}
+    ${anexo(o, mapa)}
 
     <footer class="ficha-rodape">
       <p>Emitido em ${esc(dataCompleta(new Date().toISOString()))} · ${S.ficha.semIdentificar
@@ -332,8 +428,13 @@ function fichaInterna(o, mapa){
 /* ---------------------------------------------------------------- família */
 function comunicadoFamilia(o, mapa){
   const envolvidos = o.envolvidos || [];
-  const dela = envolvidos.find(e => e.kid === S.ficha.focoKid) || envolvidos[0] || {};
-  const condicao = [dela.cond, dela.lesao].filter(x => x && x !== '—').join(' · ');
+  /* De quem o comunicado fala: as nomeadas, na ordem do registro. Sem ninguém
+     nomeada, a primeira envolvida, que sai como rótulo — o documento continua
+     existindo, só não identifica. */
+  const alvos = envolvidos.filter(e => nomeada(e.kid));
+  const dela = (alvos.length ? alvos : envolvidos.slice(0, 1));
+  const condicaoDe = e => [e.cond, e.lesao].filter(x => x && x !== '—').join(' · ');
+  const condicao = dela.length === 1 ? condicaoDe(dela[0]) : '';
 
   return `<article class="ficha">
     <header class="ficha-topo">
@@ -345,7 +446,10 @@ function comunicadoFamilia(o, mapa){
     </header>
 
     <dl class="ficha-kv">
-      <dt>Criança</dt><dd>${esc(dela.kid ? nomeNaFicha(dela.kid, mapa) : '—')}</dd>
+      ${dela.length === 1
+        ? `<dt>Criança</dt><dd>${esc(dela[0] && dela[0].kid ? nomeNaFicha(dela[0].kid, mapa) : '—')}</dd>`
+        : `<dt>Crianças</dt><dd>${dela.map(e => esc(nomeNaFicha(e.kid, mapa))
+            + (condicaoDe(e) ? ' — ' + esc(condicaoDe(e)) : '')).join('<br>')}</dd>`}
       ${condicao ? `<dt>Condição</dt><dd>${esc(condicao)}</dd>` : ''}
       <dt>Data e hora</dt><dd>${esc(quandoFicha(o))}</dd>
       <dt>Local</dt><dd>${esc(localDe(o))}</dd>
@@ -363,10 +467,10 @@ function comunicadoFamilia(o, mapa){
         : '<p class="ficha-texto">—</p>'}
     </section>
 
-    ${o.acomp ? `<section><h2>Acompanhamento</h2>
-      <p class="ficha-texto">${esc(comoSai(o.acomp, mapa))}</p></section>` : ''}
+    ${acompanhamento(o) ? `<section><h2>Acompanhamento</h2>
+      <p class="ficha-texto">${esc(comoSai(acompanhamento(o), mapa))}</p></section>` : ''}
 
-    ${anexo(o)}
+    ${anexo(o, mapa)}
 
     <footer class="ficha-rodape">
       <p>Registrado por ${esc(o.autor)} · emitido em ${esc(soData(new Date().toISOString()))}</p>
@@ -382,7 +486,6 @@ registrarTela('ficha', () => {
   const f = S.ficha;
   const envolvidos = o.envolvidos || [];
   const mapa = mapaDeNomes(o);
-  const temFoto = o.foto && !o.fotoPurgada;
 
   const controles = `
     <div class="naoimprime stack s18">
@@ -396,19 +499,30 @@ registrarTela('ficha', () => {
         </div>
       </div>
 
+      <!-- O texto dizia "só a criança da família é nomeada", e deixou de ser verdade
+           quando a escolha passou a ser por criança: quem decide é a lista abaixo. -->
       <button class="switch" aria-pressed="${f.semIdentificar}" onclick="app.fichaAnonima()">
         <span class="grow"><span style="display:block;font-size:13px;font-weight:600">Sem identificar</span>
-        <span class="fs11 muted">${f.destino === 'familia'
-          ? 'Só a criança da família é nomeada'
-          : 'Criança A, Criança B — inclusive na narrativa'}</span></span>
+        <span class="fs11 muted">Quem não estiver em "Quem sai nomeada" vira Criança A, B — inclusive na narrativa</span></span>
         <span class="track"></span></button>
 
-      ${f.destino === 'familia' && envolvidos.length > 1
-        ? escolha({ id:'foco', rotulo:'Qual criança',
-            opcoes:envolvidos.map(e => ({ valor:e.kid, nome:aluno(e.kid).nome,
-              ini:iniciais(aluno(e.kid).nome) })),
-            valor:f.focoKid, placeholder:'Escolher a criança',
-            aoEscolher:k => { S.ficha.focoKid = k; } })
+      <!-- Quem sai nomeada: lista múltipla, nos DOIS documentos. Desmarcar esconde,
+           marcar nomeia — as duas faces da mesma escolha num controle só. As opções
+           vêm do mapa, que é exatamente quem este documento pode nomear ou esconder:
+           as envolvidas e as citadas na narrativa. -->
+      ${f.semIdentificar && mapa.length ? escolha({
+          id:'nomeadas', rotulo:'Quem sai nomeada', multipla:true,
+          opcoes: mapa.map(p => ({ valor:p.kid, nome:p.nome,
+            sub: p.citada ? 'citada na narrativa' : '', ini: iniciais(p.nome) })),
+          valor: (f.nomeados || []).slice(),
+          placeholder:'Ninguém — todas como Criança A, B, C',
+          aoEscolher:k => app.fichaNomeada(k) }) : ''}
+
+      ${f.destino === 'familia' && (f.nomeados || []).length > 1
+        ? `<div class="notice alert"><span class="ic">!</span><div>
+            Este comunicado vai nomear <b>${(f.nomeados || []).length} crianças</b>. Ele
+            vai para uma família, e nele aparecerá o nome de criança de outra. Confirme
+            se é isso.</div></div>`
         : ''}
 
       <div id="f-nomes">${blocoDeDuvida(o, f.destino === 'familia' ? textoFamilia(o) : '')}</div>
@@ -428,9 +542,7 @@ registrarTela('ficha', () => {
         ${previaSemNomes(o.desc, mapa)}
       </div>`}
 
-      ${temFoto ? `<button class="switch" aria-pressed="${f.incluirFoto}" onclick="app.fichaFoto()">
-        <span class="grow"><span style="display:block;font-size:13px;font-weight:600">Incluir a foto</span></span>
-        <span class="track"></span></button>` : ''}
+      ${controleFotos(o)}
 
       <button class="btn" onclick="app.imprimirFicha()">Gerar PDF</button>
     </div>`;

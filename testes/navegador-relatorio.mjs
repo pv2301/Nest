@@ -64,7 +64,20 @@ const sobre = n => n.split(' ').slice(-1)[0];
     primeiro parágrafo — e é o sobrenome escrito que arrastava o irmão dela para
     dentro do relatório. */
  const DESC = `${n1} e ${prim(n2)} disputavam o balde. ${prim(n2)} mordeu a mão de ${prim(n1)}. ${prim(n3)} chamou a Miss.`;
+ await escolher(p, 'local', 'Pátio externo'); await p.waitForTimeout(350);
  await p.fill('#w-desc', DESC); await p.waitForTimeout(400);
+
+ /* Uma imagem para cada criança envolvida, mais uma do ocorrido: é com três imagens
+    que a regra do comunicado da família tem o que bloquear. */
+ const IMAGEM = { name:'marca.png', mimeType:'image/png', buffer: Buffer.from(
+   '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a4944415408d76360000000020001e221bc330000000049454e44ae426082',
+   'hex') };
+ for(const alvo of [`#w-foto-${a1.id}`, `#w-foto-${a2.id}`, '#w-foto-ctx']){
+   await p.setInputFiles(alvo, IMAGEM); await p.waitForTimeout(500);
+ }
+ ok('as três imagens entraram no formulário',
+    (await p.locator('.fotobox img').count()) === 3,
+    'prévias: ' + await p.locator('.fotobox img').count());
  await p.evaluate(()=>app.irPasso(4)); await p.waitForTimeout(600);
  await p.click('button:text-is("Enviar registro")'); await p.waitForTimeout(2600);
 
@@ -82,6 +95,49 @@ const sobre = n => n.split(' ').slice(-1)[0];
 
  await p.evaluate(()=>app.ir('lista')); await p.waitForTimeout(900);
  await p.click('.item'); await p.waitForTimeout(1300);
+
+ console.log('\n=== A comunicação com a família saiu do registro ===');
+ /* O botão escrevia "Família comunicada em <data>" no acompanhamento. Saiu por não
+    ser necessário, e com ele a frase deixa de ser escrita. */
+ ok('não há botão de registrar comunicação',
+    (await p.locator('button:has-text("Registrar comunicação")').count()) === 0);
+ ok('nem a ação continua exposta no app',
+    await p.evaluate(() => typeof app.marcarComunicacao === 'undefined'));
+
+ console.log('\n=== As três imagens no registro, uma a uma ===');
+ const nomesDasImagens = () => p.evaluate(() => [...document.querySelectorAll('.switch')]
+   .filter(s => /Exibir no registro/.test(s.innerText))
+   .map(s => s.closest('.card').innerText.split('\n')[0].trim()));
+ const imgs = await nomesDasImagens();
+ ok('o registro mostra uma imagem por criança, mais a do ocorrido',
+    imgs.length === 3, JSON.stringify(imgs));
+ ok('e cada uma diz de quem é',
+    imgs.includes(n1) && imgs.includes(n2) && imgs.some(x => /Do ocorrido/i.test(x)),
+    JSON.stringify(imgs));
+ ok('as três aparecem', (await p.locator('.fotobox img').count()) === 3,
+    'à vista: ' + await p.locator('.fotobox img').count());
+
+ /* Desligar uma esconde só aquela: o interruptor é por imagem. */
+ const tocarInterruptor = nome => p.evaluate(n => {
+   const s = [...document.querySelectorAll('.switch')].find(x =>
+     /Exibir no registro/.test(x.innerText)
+     && x.closest('.card').innerText.trim().startsWith(n));
+   if(s) s.click();
+ }, nome);
+ await tocarInterruptor(n1); await p.waitForTimeout(2000);
+ ok('escondendo uma, sobram duas à vista', (await p.locator('.fotobox img').count()) === 2,
+    'à vista: ' + await p.locator('.fotobox img').count());
+ ok('e a escondida diz que está escondida',
+    /Escondida neste registro/.test(await p.locator('#view').innerText()));
+ ok('o interruptor dela ficou desligado', await p.evaluate(n => {
+   const s = [...document.querySelectorAll('.switch')].find(x =>
+     /Exibir no registro/.test(x.innerText)
+     && x.closest('.card').innerText.trim().startsWith(n));
+   return !!s && s.getAttribute('aria-pressed') === 'false';
+ }, n1));
+ /* Voltar a mostrar, para o resto da suíte seguir com as três. */
+ await tocarInterruptor(n1); await p.waitForTimeout(2000);
+
  await p.click('button:has-text("Gerar relatório")'); await p.waitForTimeout(900);
 
  console.log('\n=== Padrão: uso interno, sem identificar ===');
@@ -100,6 +156,50 @@ const sobre = n => n.split(' ').slice(-1)[0];
  ok('na narrativa o rótulo vem com artigo, não solto',
     /\ba criança [ABC]\b/.test(t) || /^A criança [ABC]\b/m.test(t), t.slice(0,500));
  ok('a turma não aparece', !/Turma /.test(t));
+
+ console.log('\n=== Nomear mais de uma, e esconder o resto ===');
+ /* Antes era tudo ou nada: a ficha interna anonimizava todas ou nomeava todas, e só o
+    comunicado tinha escolha — de uma criança só. Agora a escolha é por criança, e vale
+    nos dois documentos. */
+ const nomesNaLista = () => p.evaluate(() => {
+   const cp = document.getElementById('cp-nomeadas');
+   return cp ? cp.innerText.trim() : '(sem controle)';
+ });
+ ok('há um controle de quem sai nomeada',
+    (await p.locator('#cp-nomeadas').count()) === 1, await nomesNaLista());
+ ok('e ele nasce com ninguém nomeada',
+    /Ningu[eé]m/i.test(await nomesNaLista()), await nomesNaLista());
+
+ const nomear = async kid => { await p.evaluate(k => { app.fichaNomeada(k); app.render(); }, kid);
+   await p.waitForTimeout(500); };
+ await nomear(a1.id); await nomear(a2.id);
+ t = await p.locator('.ficha').innerText();
+ ok('as duas nomeadas aparecem com nome na tabela',
+    t.includes(n1) && t.includes(n2), t.slice(0, 400));
+ ok('e também na narrativa, que é onde a anonimização vazava',
+    t.includes(prim(n1)) && t.includes(prim(n2)));
+ ok('a terceira, só citada, continua escondida', !t.includes(prim(n3)), 'cita ' + n3);
+ ok('e ela é a única que sai como rótulo',
+    /criança [ABC]/i.test(t) && (t.match(/criança [ABC]/gi) || []).length >= 1, t.slice(0, 400));
+
+ /* A citada só na narrativa também está no controle: é um nome de criança no papel, e
+    esconder ou nomear é a mesma decisão. */
+ const opcoesDeNome = await p.evaluate(async () => {
+   app.abrirLista('nomeadas');
+   await new Promise(r => setTimeout(r, 300));
+   const ops = [...document.querySelectorAll('#ops-nomeadas .cl-op')].map(x => x.innerText.trim());
+   app.fecharLista();
+   return ops;
+ });
+ await p.waitForTimeout(400);
+ ok('o controle oferece as três: duas envolvidas e a citada',
+    opcoesDeNome.length === 3 && opcoesDeNome.some(x => /citada na narrativa/i.test(x)),
+    JSON.stringify(opcoesDeNome));
+
+ /* Volta ao estado de antes, para o resto da suíte seguir do mesmo ponto. */
+ await nomear(a1.id); await nomear(a2.id);
+ ok('desmarcadas, voltam a ser rótulo',
+    !(await p.locator('.ficha').innerText()).includes(prim(n1)));
 
  console.log('\n=== A prévia mostra o texto antes de gerar o PDF ===');
  const prev = await p.locator('.previa').innerText().catch(()=>'');
@@ -140,6 +240,26 @@ const sobre = n => n.split(' ').slice(-1)[0];
     t.includes(prim(n1)) && t.includes(prim(n2)) && t.includes(prim(n3)), t.slice(0,400));
  ok('a turma volta', /Turma /.test(t));
 
+ console.log('\n=== Imagens no relatório: uma opção por imagem ===');
+ const opcoesDeImagem = () => p.evaluate(() => [...document.querySelectorAll('.naoimprime .switch')]
+   .filter(s => /vai no documento|fica fora/.test(s.innerText))
+   .map(s => s.innerText.split('\n')[0].trim()));
+ let ops = await opcoesDeImagem();
+ ok('na ficha interna, as três são opção', ops.length === 3, JSON.stringify(ops));
+ ok('nenhuma vai ao papel sem ser marcada',
+    (await p.locator('.ficha-anexo').count()) === 0);
+ await p.evaluate(() => {
+   const s = [...document.querySelectorAll('.naoimprime .switch')]
+     .find(x => /Do ocorrido/i.test(x.innerText));
+   if(s) s.click();
+ });
+ await p.waitForTimeout(800);
+ ok('marcada, a imagem entra no anexo', (await p.locator('.ficha-anexo img').count()) === 1,
+    'no anexo: ' + await p.locator('.ficha-anexo img').count());
+ ok('e o anexo diz de quem ela é',
+    /do ocorrido/i.test(await p.locator('.ficha-anexo').innerText()),
+    await p.locator('.ficha-anexo').innerText());
+
  console.log('\n=== Para a família ===');
  await p.click('.chip:text-is("Para a família")'); await p.waitForTimeout(700);
  await p.click('.switch:has-text("Sem identificar")'); await p.waitForTimeout(700);
@@ -151,8 +271,98 @@ const sobre = n => n.split(' ').slice(-1)[0];
  ok('a outra envolvida, não', !t.includes(prim(n2)), t.slice(0,400));
  ok('a citada de passagem, também não', !t.includes(prim(n3)));
  ok('a legenda diz que ela é a nomeada', /nomeada no documento/.test(await p.locator('#view').innerText()));
+
+ console.log('\n=== Duas nomeadas num comunicado: o sistema avisa ===');
+ /* Você decidiu que isto passa a ser possível. O papel vai para UMA família, então
+    nomear outra criança põe o nome dela na carta que vai para a casa de alguém. O
+    sistema avisa e não impede. */
+ await p.evaluate(k => { app.fichaNomeada(k); app.render(); }, a2.id);
+ await p.waitForTimeout(600);
+ ok('o aviso aparece',
+    /nome de criança de outra/i.test(await p.locator('#view').innerText()),
+    (await p.locator('#view').innerText()).slice(0, 400));
+ t = await p.locator('.ficha').innerText();
+ ok('o comunicado passa a nomear as duas', t.includes(n1) && t.includes(n2), t.slice(0, 300));
+ ok('e o cabeçalho diz "Crianças", no plural', /Crianças/.test(t), t.slice(0, 200));
+ ok('a imagem da segunda criança passa a ser opção',
+    (await opcoesDeImagem()).includes(n2), JSON.stringify(await opcoesDeImagem()));
+ /* Desfaz, para as asserções seguintes continuarem no comunicado de uma família. */
+ await p.evaluate(k => { app.fichaNomeada(k); app.render(); }, a2.id);
+ await p.waitForTimeout(600);
+ ok('desfeito, o aviso sai', !/nome de criança de outra/i.test(await p.locator('#view').innerText()));
+
+ /* A asserção que mais importa desta suíte: no comunicado de UMA família, a imagem de
+    OUTRA criança não é opção. Não é "desmarcada por padrão" — é indisponível. Uma
+    fotografia identifica mais que um nome, e não existe rótulo "Criança B" que
+    anonimize uma imagem. */
+ ops = await opcoesDeImagem();
+ ok('a imagem da outra criança NÃO está entre as opções',
+    !ops.includes(n2), JSON.stringify(ops));
+ ok('restam a da criança da família e a do ocorrido',
+    ops.length === 2 && ops.includes(n1) && ops.some(x => /Do ocorrido/i.test(x)),
+    JSON.stringify(ops));
+ ok('e a tela diz por que uma ficou de fora',
+    /outra criança e não entra num comunicado/i.test(await p.locator('#view').innerText()),
+    (await p.locator('#view').innerText()).slice(-500));
+ ok('o anexo do comunicado não traz imagem de outra criança',
+    await p.evaluate(n => {
+      const a = document.querySelector('.ficha-anexo');
+      return !a || !a.innerText.includes(n);
+    }, n2));
  await p.emulateMedia({media:'print'}); await p.waitForTimeout(400);
  await p.emulateMedia({media:'screen'});
+
+ console.log('\n=== Os dois horários, quando o lançamento vem muito depois ===');
+ /* O ocorrido às 10h20 e o lançamento às 17h05 — a Miss lança no fim do turno, que é
+    quando dá. Antes as duas telas mostravam um horário só, e não havia como saber,
+    olhando, se aquele era o do fato ou o do lançamento.
+
+    Semeado pela API porque o formulário não deixa escolher o horário do lançamento, e
+    é justamente a distância entre os dois que está sendo testada. */
+ const semeado = await p.evaluate(async kid => {
+   const h = new Date();
+   const em = (hora, min) => new Date(h.getFullYear(), h.getMonth(), h.getDate(), hora, min).toISOString();
+   const r = await fetch('/api', { method:'POST', credentials:'same-origin',
+     headers:{ 'Content-Type':'application/json' },
+     body: JSON.stringify({ acao:'salvarOcorrencia', dados:{ novo:true, ocorrencia:{
+       id:'tarde01', categoria:'Acidente', tipo:'Queda', sev:1, local:'Corredor',
+       presenciou:true, quandoISO: em(10, 20), criadoEm: em(17, 5),
+       /* Como ficou gravado nos registros feitos quando o botão existia. */
+       acomp:'Família comunicada em 12/11/2026, 09:30',
+       desc:'Tropecou no degrau do corredor e caiu sentada, sem marca visivel.',
+       envolvidos:[{ kid, papel:'Sofreu' }] } } }) });
+   return await r.json();
+ }, a1.id);
+ ok('o registro com atraso foi gravado', semeado && semeado.ok === true, JSON.stringify(semeado));
+
+ await p.reload(); await p.waitForTimeout(2600);
+ await p.evaluate(()=>app.abrirOc('tarde01')); await p.waitForTimeout(1200);
+ const cabecalho = await p.locator('#view p.fs12').first().innerText();
+ ok('o detalhe mostra a hora do ocorrido', /10:20/.test(cabecalho), cabecalho);
+ ok('e o detalhe não mostra que a família foi comunicada',
+    !/Família comunicada/i.test(await p.locator('#view').innerText()),
+    (await p.locator('#view').innerText()).slice(0, 300));
+ ok('e também a do lançamento, dita como lançamento',
+    /lançado/i.test(cabecalho) && /17:05/.test(cabecalho), cabecalho);
+
+ await p.click('button:has-text("Gerar relatório")'); await p.waitForTimeout(1000);
+ const interna = await p.locator('.ficha').innerText();
+ ok('a ficha interna não diz que a família foi comunicada',
+    !/Família comunicada/i.test(interna), interna.slice(0, 600));
+ ok('e não sobra uma seção de acompanhamento vazia',
+    !/Acompanhamento/i.test(interna), interna.slice(0, 600));
+ ok('a ficha interna separa as duas linhas',
+    /Data e hora do ocorrido/i.test(interna) && /Lançado no sistema/i.test(interna),
+    interna.slice(0, 500));
+ ok('com os dois horários escritos por inteiro',
+    /10:20/.test(interna) && /17:05/.test(interna), interna.slice(0, 500));
+
+ await p.click('.chip:text-is("Para a família")'); await p.waitForTimeout(800);
+ const familia = await p.locator('.ficha').innerText();
+ /* A hora em que a Miss digitou não é assunto da família. */
+ ok('o comunicado da família leva só o horário do ocorrido',
+    /10:20/.test(familia) && !/17:05/.test(familia) && !/Lançado no sistema/i.test(familia),
+    familia.slice(0, 400));
 
  ok('nenhum erro de JavaScript', errs.length===0, errs.join(' | '));
  console.log(f.length ? `\n=== ${f.length} FALHARAM: ${f.join(', ')} ===` : '\n=== TUDO PASSOU ===');

@@ -41,6 +41,11 @@ export function registrarTela(nome, fn){ TELAS[nome] = fn; }
 /* Ganchos rodados depois de cada render (ex.: pintar o heatmap). */
 export const posRender = [];
 
+/* Ganchos rodados depois de uma autenticação bem-sucedida — hoje, conferir se há
+   versão nova publicada. Mesma ideia de posRender: quem usa se registra, e core.js
+   não precisa importar ninguém, o que evita dependência circular. */
+export const aoAutenticar = [];
+
 const SEM_CHROME = new Set(['entrada','entrar','criar','criado','biometria','configurar','trocarSenha','desbloquear','recuperar']);
 
 /* ---------- navegação ----------
@@ -211,8 +216,7 @@ export async function otimista(aplicar, gravar, msgOk){
        início oferece "Continuar registro" assim que a pessoa entrar de novo. */
     if(e.codigo === 'sessao'){
       if(forma.rascunho){
-        Store.guardarRascunho({ rascunho: { ...forma.rascunho, fotoArquivo:undefined,
-          fotoPreview:undefined, foto:false },
+        Store.guardarRascunho({ rascunho: { ...forma.rascunho, fotos:{}, foto:false },
           passo: forma.passo, modo: forma.modo,
           login: S.conta ? S.conta.login : '', em: new Date().toISOString() });
       }
@@ -245,6 +249,9 @@ export async function autenticar(conta){
   S.pilha = [];
   S.tela = conta.trocarSenha ? 'trocarSenha' : 'home';
   render();
+  /* Depois do render, e sem await: conferir a versão é trabalho de rede, e a tela não
+     espera por ele. Falhar aqui não pode atrapalhar a entrada. */
+  aoAutenticar.forEach(f => { try { f(); } catch(e){ console.error(e); } });
 }
 
 export function sairDaConta(){
@@ -453,11 +460,12 @@ function guardarRascunho(){
          dele. */
       setTimeout(() => toast('Rascunho salvo'), 0);
     }
-    /* O arquivo e a URL temporária da foto não sobrevivem ao JSON nem ao recarregar:
-       guardamos o resto e a pessoa escolhe a imagem de novo, se for o caso. */
-    const { fotoArquivo, fotoPreview, ...semArquivo } = S.rascunho;
+    /* Os arquivos e as URLs temporárias das fotos não sobrevivem ao JSON nem ao
+       recarregar: guardamos o resto e a pessoa escolhe as imagens de novo, se for o
+       caso. São uma por criança, então sai o mapa inteiro. */
+    const { fotos, ...semArquivo } = S.rascunho;
     Store.guardarRascunho({
-      rascunho: { ...semArquivo, foto:false },
+      rascunho: { ...semArquivo, fotos:{}, foto:false },
       passo: S.passo, modo: S.modoRegistro,
       login: S.conta.login, em: new Date().toISOString()
     });

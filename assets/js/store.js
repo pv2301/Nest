@@ -453,12 +453,18 @@ export const Store = {
 
   /* ---------- foto ----------
      A imagem sobe direto e sai sempre pela API, que confere a sessão e o acesso
-     àquele registro. No modo local não há onde guardar: fica só a marca. */
-  async enviarFoto(ocorrenciaId, arquivo){
-    if(!temApi()) return { id:'local', dias:RETENCAO_FOTO_DIAS };
+     àquele registro. No modo local não há onde guardar: fica só a marca.
+
+     `kid` diz de qual criança é a imagem; vazio é a foto do ocorrido. O servidor
+     confere se essa criança está no registro — a marca decide o que o comunicado da
+     família esconde, então não pode ser palavra do cliente. */
+  async enviarFoto(ocorrenciaId, arquivo, kid = ''){
+    if(!temApi()) return { id:'local-' + Math.random().toString(36).slice(2, 8),
+                           kid, dias:RETENCAO_FOTO_DIAS, noRegistro:true, noRelatorio:false };
     let r;
     try {
-      r = await fetch(`${CONFIG.API_URL}/foto?ocorrencia=${encodeURIComponent(ocorrenciaId)}`, {
+      r = await fetch(`${CONFIG.API_URL}/foto?ocorrencia=${encodeURIComponent(ocorrenciaId)}`
+                      + (kid ? `&crianca=${encodeURIComponent(kid)}` : ''), {
         method:'POST',
         headers:{ 'Content-Type': arquivo.type || 'image/jpeg' },
         credentials:'same-origin',
@@ -471,8 +477,24 @@ export const Store = {
   },
 
   urlFoto(id){
-    if(!temApi() || !id || id === 'local') return null;
+    if(!temApi() || !id || String(id).startsWith('local')) return null;
     return `${CONFIG.API_URL}/foto?id=${encodeURIComponent(id)}`;
+  },
+
+  /** Muda o que acontece com uma imagem: exibição no registro, no relatório, e a
+      preservação (só a gestão). Fica guardado na imagem, então vale para quem abrir o
+      registro depois.
+
+      No modo local a marca vive dentro do próprio registro, que é onde o modo local
+      guarda tudo. */
+  async ajustarAnexo(ocorrenciaId, id, patch){
+    if(temApi()) return await api('ajustarAnexo', { id, ...patch });
+    const os = LS.ler(K.ocs, []);
+    const o = os.find(x => x.id === ocorrenciaId);
+    if(!o) return [];
+    o.fotos = (o.fotos || []).map(f => f.id === id ? { ...f, ...patch } : f);
+    LS.gravar(K.ocs, os);
+    return o.fotos;
   },
 
   async removerFoto(id){
