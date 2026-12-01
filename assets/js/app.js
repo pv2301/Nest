@@ -6,7 +6,7 @@ import { criptoDisponivel } from './util.js';
 import { ligarPuxar } from './puxar.js';
 import { decidirAtualizacao, commitDe, SEGUNDOS_AVISO,
          CHAVE_PENDENTE, CHAVE_RECARREGADO, ARQUIVOS_DO_APP } from './atualizacao.mjs';
-import { COMMIT, PUBLICADO } from './versao-carimbada.mjs';
+import { VERSAO, COMMIT, PUBLICADO } from './versao-carimbada.mjs';
 
 /* Os módulos de tela se registram ao serem importados. */
 import './telas-auth.js';
@@ -30,7 +30,7 @@ function aplicarIdentidade(){
    tela, a primeira pergunta diante de um problema deixa de ser essa. E sem rede
    nenhuma: a data mostrada é a do código que está executando, que é exatamente o que
    quem olha quer saber. */
-const EM_USO = { commit: COMMIT, publicado: PUBLICADO };
+const EM_USO = { versao: VERSAO, commit: COMMIT, publicado: PUBLICADO };
 
 /** O que o servidor serve AGORA. Falhar aqui não pode atrapalhar nada. */
 async function buscarVersao(){
@@ -99,8 +99,23 @@ const aquecer = () => Promise.all(
   ARQUIVOS_DO_APP.map(a => fetch(a, { cache:'reload' }).catch(() => null)));
 
 /* Recarregar no meio de um formulário perderia a última frase: o rascunho é gravado a
-   cada redesenho, e digitar não redesenha. */
-const formularioAberto = () => !!S.rascunho && (S.tela === 'wizard' || S.tela === 'rapido');
+   cada redesenho, e digitar não redesenha.
+
+   Antes do login não há rascunho, mas há o que a pessoa já digitou nos campos de
+   entrada, cadastro ou troca de senha — e um recarregamento silencioso apagaria o
+   login e a senha a meio caminho. Então "há algo a perder" passa a incluir qualquer
+   campo preenchido numa tela de autenticação. */
+const SEM_SESSAO = new Set(['entrada','entrar','criar','criado','biometria','configurar',
+                            'trocarSenha','desbloquear','recuperar']);
+
+function digitouAlgo(){
+  if(!SEM_SESSAO.has(S.tela)) return false;
+  const campos = document.querySelectorAll('#view input, #view textarea');
+  return [...campos].some(c => c.type !== 'file' && String(c.value || '').trim() !== '');
+}
+
+const formularioAberto = () =>
+  (!!S.rascunho && (S.tela === 'wizard' || S.tela === 'rapido')) || digitouAlgo();
 
 /* Entrar e voltar para a aba podem acontecer quase juntos, e duas verificações em
    paralelo buscariam o app inteiro duas vezes. */
@@ -130,23 +145,36 @@ async function conferir({ noLogin = false }){
   mostrarAviso(commit);
 }
 
-/* No login, código velho é recarregado na hora e em silêncio: a pessoa acabou de
-   entrar, não há rascunho para perder, e é isto que garante que ela está na última
-   versão — com o commit carimbado no código, um aparelho atrasado é detectável mesmo
-   que o cache dele tenha servido js de outro dia. */
+/* Código velho é recarregado na hora e em silêncio em dois momentos, e os dois contam
+   como "não há nada a perder":
+
+   - ao ABRIR o app, com a tela de entrada à vista e nada digitado ainda. É o que faz a
+     atualização acontecer enquanto a pessoa se loga, em vez de depois;
+   - logo DEPOIS do login, que cobre quem já estava digitando quando a verificação
+     voltou — aí os arquivos já estão aquecidos e o recarregamento é imediato.
+
+   Com o commit carimbado no código, um aparelho atrasado é detectável mesmo que o
+   cache dele tenha servido js de outro dia. */
 aoAutenticar.push(() => verificarAtualizacao({ noLogin:true }));
 
 if(typeof document !== 'undefined'){
   document.addEventListener('visibilitychange', () => {
-    /* Só com sessão: sem ela a pessoa está na tela de entrada, e um aviso ali não tem
-       a quem informar nem o que preservar. */
-    if(document.visibilityState === 'visible' && S.conta) verificarAtualizacao();
+    /* Vale também antes do login. A guarda de sessão que havia aqui dizia que na tela
+       de entrada não há "a quem informar nem o que preservar" — e as duas metades
+       deixaram de ser verdade: há a pessoa que está digitando a senha, e há o que ela
+       já digitou. Quem decide entre recarregar e avisar é `decidirAtualizacao`, que
+       sabe o que há em jogo. */
+    if(document.visibilityState === 'visible') verificarAtualizacao();
   });
 }
 
 async function iniciar(){
   S.modo = Store.modo();
   S.versao = EM_USO;
+  /* Sem await: a tela de entrada não espera pela rede. Se houver versão nova e a
+     pessoa ainda não tiver digitado nada, ela recarrega sozinha em segundo plano,
+     antes de o login começar. */
+  verificarAtualizacao({ noLogin:true });
   aplicarIdentidade();
   render();
   ligarPuxar();

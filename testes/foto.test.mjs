@@ -193,6 +193,62 @@ t('e a decisão de preservar entra na auditoria',
   ((r.dados || {}).linhas || []).some(l => l.acao === 'preserva_foto'),
   JSON.stringify(((r.dados || {}).linhas || []).slice(0, 4).map(l => l.acao)));
 
+console.log('\n=== Na fila, ainda não: a regra da foto é a do registro ===');
+/* Um registro de duas turmas: a segunda entra na cadeia com `st:"wait"`, atrás da
+   primeira. Quem vê o REGISTRO (`quemVe`) exige que seja a vez da Miss ou que a turma
+   dela já tenha dado ciência; a regra da foto se contentava com a turma aparecer em
+   qualquer ponto da cadeia — inclusive na fila. Duas regras para a mesma pergunta, e a
+   mais frouxa governando o dado mais sensível.
+
+   Pela interface não dava para chegar lá, porque o id do anexo não chega a quem não vê
+   o registro. Mas a porta existia, e este teste é a fechadura. */
+cookie = cookieMiss;
+await chamarApi('salvarOcorrencia', { novo:true, ocorrencia:{
+  id:'7003', categoria:'Incidente', tipo:'Empurrão', sev:2, local:'Corredor',
+  presenciou:true,
+  desc:'Empurrão na fila do lanche, sem queda e sem marca na pele.',
+  envolvidos:[{ kid:'c1', papel:'Sofreu', turma:'Verde' }] } });
+/* A cadeia é do servidor; aqui ela é reescrita à mão para pôr a turma Roxa na fila,
+   que é o estado que interessa e que o formulário produz quando há duas turmas.
+
+   Reescrevendo o `dados` inteiro, que é como o próprio código grava — `jsonb_set` não
+   existe no pg-mem, e depender dele faria o teste exigir um Postgres de verdade. */
+const porCadeia = async cadeia => {
+  const linha = await _db.uma('SELECT dados FROM ocorrencias WHERE id=$1', ['7003']);
+  const oc = { ...(linha.dados || {}), chain: cadeia };
+  await _db.consultar('UPDATE ocorrencias SET dados=$1 WHERE id=$2', [oc, '7003']);
+};
+await porCadeia([
+  { nivel:'Carolina Mendes (Turma Verde)', st:'now' },
+  { nivel:'Outra Pessoa (Turma Roxa)', st:'wait' },
+  { nivel:'Gestão', st:'wait' }]);
+
+r = await chamarFoto('POST', { ocorrencia:'7003' }, { corpo:IMAGEM, tipo:'image/jpeg' });
+const naFila = r.dados && r.dados.id;
+t('a autora anexa a imagem', r.ok === true && !!naFila, JSON.stringify(r));
+
+cookie = '';
+await chamarApi('entrar', { login:'outra.pessoa', chave:CHAVE_O });
+r = await chamarApi('ocorrencias');
+t('a Miss na fila NÃO vê o registro',
+  r.ok && !(r.dados || []).some(o => o.id === '7003'),
+  JSON.stringify((r.dados || []).map(o => o.id)));
+r = await chamarFoto('GET', { id: naFila });
+t('e também NÃO vê a imagem dele',
+  !r.ok && r.codigo === 'permissao' && r.http === 403, JSON.stringify(r));
+
+/* Chegando a vez dela, as duas portas abrem juntas. */
+await porCadeia([
+  { nivel:'Carolina Mendes (Turma Verde)', st:'ok' },
+  { nivel:'Outra Pessoa (Turma Roxa)', st:'now' },
+  { nivel:'Gestão', st:'wait' }]);
+r = await chamarApi('ocorrencias');
+t('chegada a vez dela, o registro aparece',
+  r.ok && (r.dados || []).some(o => o.id === '7003'),
+  JSON.stringify((r.dados || []).map(o => o.id)));
+r = await chamarFoto('GET', { id: naFila });
+t('e a imagem também', r.http === 200 && Buffer.isBuffer(r.binario), JSON.stringify(r));
+
 console.log('\n=== Uma imagem por criança, mais a do ocorrido ===');
 cookie = cookieMiss;
 await chamarApi('salvarOcorrencia', { novo:true, ocorrencia:{
@@ -264,16 +320,24 @@ t('Miss de outra turma não mexe na exibição',
 
 console.log('\n=== Expurgo de um registro com três imagens ===');
 cookie = cookieGestao;
+/* Quantos anexos vencem neste momento, contados do banco. Antes isto era o número 3
+   escrito à mão, e o cenário novo da fila acrescentou um quarto anexo — o teste
+   passou a reprovar por aritmética do próprio teste, não por defeito do expurgo. */
+const vencendo = (await _db.todas(
+  'SELECT id FROM anexos WHERE preservado = false')).length;
 const antesDoExpurgo = arquivos.size;
 n = await foto.expurgar(new Date(Date.now() + (DIAS + 2) * 864e5));
-t('as três saem juntas', n === 3, String(n));
-t('e os arquivos saíram do armazenamento', arquivos.size === antesDoExpurgo - 3,
-  `${arquivos.size} vs ${antesDoExpurgo - 3}`);
+t('o expurgo leva todos os vencidos', n === vencendo, `${n} de ${vencendo}`);
+t('e os arquivos saíram do armazenamento', arquivos.size === antesDoExpurgo - vencendo,
+  `${arquivos.size} vs ${antesDoExpurgo - vencendo}`);
 r = await chamarApi('ocorrencias');
-t('o registro soma as três na marca da retenção',
+t('o registro soma as SUAS três na marca da retenção',
   oc7002().fotosPurgadas && oc7002().fotosPurgadas.quantas === 3,
   JSON.stringify(oc7002().fotosPurgadas));
-t('e a imagem preservada continua lá', arquivos.size === 1, String(arquivos.size));
+t('e nenhuma imagem sobrou nele',
+  Array.isArray(oc7002().fotos) && oc7002().fotos.length === 0,
+  JSON.stringify(oc7002().fotos));
+t('a imagem preservada continua lá', arquivos.size === 1, String(arquivos.size));
 
 console.log(falhas
   ? `\n=== ${falhas} de ${total} FALHARAM ===`

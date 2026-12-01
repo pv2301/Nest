@@ -16,6 +16,19 @@ import { escolha } from './escolha.js';
 import { CONFIG } from '../../config.js';
 
 const val = id => (document.getElementById(id) || {}).value || '';
+
+/* A versão, como número e não como data.
+
+   "Publicada em 26/11 às 15:45" obrigava a comparar duas datas de cabeça para saber se
+   o aparelho estava atrasado. Um número se diz por telefone e se compara de relance —
+   e é o que se pede a quem relata um problema.
+
+   Fica no cabeçalho de TODA tela de antes do login — entrada, login, cadastro,
+   configuração, recuperação —, porque quem abre o app e vê algo estranho está numa
+   delas, não enterrado na ajuda. */
+const versaoTexto = () => S.versao && S.versao.versao ? 'v' + S.versao.versao : '';
+const linhaVersao = () => versaoTexto()
+  ? `<p class="fs11 muted center" style="margin:0">${esc(versaoTexto())}</p>` : '';
 const marca = () => S.escola.logo
   ? `<div class="logoplate"><img src="${esc(S.escola.logo)}" alt="${esc(S.escola.nome || 'Logo')}" width="134"></div>`
   : `<div style="display:grid;place-items:center">${SEAL.replace('class="seal"','class="seal" style="width:92px;height:92px"')}</div>`;
@@ -24,6 +37,7 @@ const cabecalhoMarca = () => `
   <div class="stack s8">
     ${marca()}
     <p class="loginsub">${esc(S.escola.subtitulo || 'Registro interno de ocorrência')}</p>
+    ${linhaVersao()}
   </div>`;
 
 /* As turmas são criadas pela gestão. Aqui mostramos só as que existem de verdade —
@@ -32,6 +46,7 @@ const cabecalhoMarca = () => `
 const turmasDisponiveis = () => (S.turmas || []).map(t => t.nome);
 
 const erroBloco = () => S.formErro ? `<div class="notice alert"><span class="ic">!</span><div>${esc(S.formErro)}</div></div>` : '';
+
 
 /* ---------------------------------------------------------------- entrada */
 registrarTela('entrada', () => `
@@ -603,8 +618,7 @@ registrarTela('ajuda', () => `
         <dt>Senha</dt><dd>Esqueceu? Use o código de recuperação do seu perfil. Sem ele, a gestão redefine.</dd>
       </dl>
     </div>
-    ${S.versao ? `<p class="fs11 muted center" style="margin:0">
-      Versão publicada em ${esc(soData(S.versao.publicado))}
-      ${S.versao.publicado.slice(11, 16) ? 'às ' + esc(S.versao.publicado.slice(11, 16)) : ''}</p>` : ''}
+    ${versaoTexto() ? `<p class="fs11 muted center" style="margin:0">
+      ${esc(versaoTexto())} · publicada em ${esc(soData(S.versao.publicado))}</p>` : ''}
     ${rodape()}
   </div>`);

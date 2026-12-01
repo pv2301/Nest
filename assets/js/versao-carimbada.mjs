@@ -17,8 +17,14 @@
    string, e a pergunta é se o código que roda é o que o servidor serve, não qual é o
    número dele.
 
-   Não editar à mão: o teste de atualização confere que este commit e o do
-   assets/versao.json são o mesmo, e um carimbo pela metade reprova a suíte. */
+   Não editar à mão: o teste de atualização confere que o número e o commit daqui são
+   os mesmos do assets/versao.json e do package.json, e um carimbo pela metade reprova
+   a suíte.
 
-export const COMMIT = '199af20';
-export const PUBLICADO = '2026-12-01T20:13:27';
+   `VERSAO` é o número que a tela mostra, para gente ler. Quem compara versões é o
+   `COMMIT`: dois builds podem levar o mesmo número se alguém editar o package.json
+   sem publicar, e o commit não mente. */
+
+export const VERSAO = '0.1.1';
+export const COMMIT = 'f9fc9ac';
+export const PUBLICADO = '2026-12-01T20:24:06';
