@@ -376,7 +376,12 @@ function barraSuperior(){
   const titulo = comVoltar
     ? `<div class="grow"><h2>${esc(titulos[S.tela] || '')}</h2></div>`
     : `<div class="grow"><h2>${esc(c.curto)}</h2><div class="sub">${esc(c.rotulo)}</div></div>`;
-  return `<div class="appbar">${esquerda}${titulo}<div style="margin-left:auto;flex:none">${SEAL}</div></div>`
+  /* A marca da escola é um anel concêntrico tracejado, e quem olha a lê como
+     indicador de carregamento. Então ela gira — e gira só quando há de fato algo
+     rodando: enquanto o app busca dados do servidor ou grava. Nunca por enfeite, senão
+     ela passaria a mentir que o app está trabalhando. */
+  const trabalhando = S.sincronizando || S.salvando;
+  return `<div class="appbar">${esquerda}${titulo}<div class="marca${trabalhando ? ' trabalhando' : ''}">${SEAL}</div></div>`
        + (S.tela === 'wizard' ? `<div class="steps">${[1,2,3,4].map(i=>`<i class="${i<=S.passo?'on':''}"></i>`).join('')}</div>` : '');
 }
 

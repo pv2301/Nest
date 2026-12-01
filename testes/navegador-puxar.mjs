@@ -104,6 +104,56 @@ const puxar = (p, px, passos = 8) => p.evaluate(async ([total, n]) => {
    await p.waitForTimeout(1500);
  }
 
+ console.log('\n=== A marca do topo gira enquanto o app trabalha ===');
+ /* O anel concêntrico da barra superior é lido como indicador de carregamento. Ele
+    gira quando há de fato algo rodando — e para quando acaba, senão passaria a mentir
+    que o app está trabalhando. */
+ const marca = () => p.evaluate(() => {
+   const m = document.querySelector('.marca');
+   const s = m && m.querySelector('.seal');
+   if(!m || !s) return null;
+   const e = getComputedStyle(s);
+   return { trabalhando: m.classList.contains('trabalhando'),
+            animacao: e.animationName, duracao: e.animationDuration,
+            giro: e.transform };
+ });
+
+ await p.evaluate(() => app.ir('home')); await p.waitForTimeout(800);
+ let m = await marca();
+ ok('parada quando não há nada rodando',
+    !!m && m.trabalhando === false && m.animacao === 'none', JSON.stringify(m));
+
+ /* Segura a resposta do servidor para o estado "atualizando" durar o bastante para
+    ser observado. */
+ /* Uma chave, e não `unroute` depois: desmontar a rota com um handler ainda em voo
+    deixa a requisição pendurada ("Route is already handled"). */
+ let segurando = true;
+ await p.route('**/api', async rota => {
+   if(segurando && (rota.request().postData() || '').includes('sincronizar'))
+     await new Promise(r => setTimeout(r, 2200));
+   try { await rota.continue(); } catch {}
+ });
+ /* Sem await: o que interessa é o que a tela mostra ENQUANTO a chamada está em voo. */
+ await p.evaluate(() => { app.demo(true); });
+ await p.waitForTimeout(800);
+ m = await marca();
+ ok('gira enquanto busca dados do servidor',
+    !!m && m.trabalhando === true && m.animacao === 'gira', JSON.stringify(m));
+ ok('e a volta tem duração definida',
+    !!m && /^[0-9.]+s$/.test(m.duracao || ''), m && m.duracao);
+ /* Declarar a animação não prova que ela anda: duas amostras do transform em momentos
+    diferentes têm de diferir. */
+ const giro1 = (await marca()).giro;
+ await p.waitForTimeout(350);
+ const giro2 = (await marca()).giro;
+ ok('e ela realmente roda, não só está declarada', giro1 !== giro2, `${giro1} / ${giro2}`);
+
+ segurando = false;
+ await p.waitForTimeout(3000);
+ m = await marca();
+ ok('terminada a atualização, para de girar',
+    !!m && m.trabalhando === false && m.animacao === 'none', JSON.stringify(m));
+
  ok('nenhum erro de JavaScript', errs.length === 0, errs.join(' | '));
  await b.close();
  if(f.length){ console.log(`\n=== ${f.length} FALHARAM: ` + f.join(', ') + ' ==='); process.exit(1); }

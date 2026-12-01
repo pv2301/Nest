@@ -20,5 +20,5 @@
    Não editar à mão: o teste de atualização confere que este commit e o do
    assets/versao.json são o mesmo, e um carimbo pela metade reprova a suíte. */
 
-export const COMMIT = '7d223b1';
-export const PUBLICADO = '2026-12-01T15:08:37';
+export const COMMIT = '20461e1';
+export const PUBLICADO = '2026-12-01T15:31:45';
