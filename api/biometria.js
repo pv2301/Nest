@@ -132,9 +132,16 @@ async function opcoesCadastro(eu, req){
     authenticatorSelection: {
       /* "platform": a biometria DESTE aparelho, não uma chave USB. */
       authenticatorAttachment: 'platform',
-      /* Chave descobrível: é o que permite entrar sem digitar o login — o aparelho
-         sabe de quem é a chave e conta ao servidor. */
-      residentKey: 'required',
+      /* Chave descobrível, se o aparelho souber fazer: é o que permite entrar sem
+         digitar o login, porque o próprio aparelho conta de quem é a chave.
+
+         "preferred", e não "required", por causa dos aparelhos antigos: iPadOS 15 e
+         anteriores não guardam chave descobrível, e com "required" o cadastro era
+         recusado de saída — a biometria simplesmente não existiria num iPad da escola
+         que não passe do 15. Com "preferred" a chave é criada de todo modo, e quem
+         entra por ela usa o id guardado neste aparelho (veja `opcoesEntrada`). Nos
+         aparelhos atuais, Android e iPhone, ela sai descobrível como antes. */
+      residentKey: 'preferred',
       /* Exige verificação do usuário. Na prática: biometria, ou o código do
          aparelho, porque a web não consegue pedir só a biometria. */
       userVerification: 'required'
@@ -184,12 +191,29 @@ async function cadastrar(eu, d, req){
    abertura, quando a sessão ainda vale, quanto para voltar ao app depois de os 30
    dias do cookie passarem — nos dois casos sem digitar senha. A chave descobrível é
    o que torna isso possível: quem diz de quem é a chave é o aparelho. */
-async function opcoesEntrada(req){
+async function opcoesEntrada(d, req){
   const { rpID } = origemDaRequisicao(req);
+  /* Sem `id`, nada de allowCredentials: o aparelho oferece as chaves descobríveis que
+     tem para este site, e é assim nos aparelhos atuais.
+
+     Com `id`, a chave é apontada pelo nome. É o que salva o aparelho antigo, cuja
+     chave não é descobrível: sem este aviso o navegador não acharia nada e a tela
+     diria "nenhuma biometria", com a chave ali. O id vem da pista local do próprio
+     aparelho e é só um filtro que o navegador aplica — não revela nada nem autoriza
+     nada, porque quem entra ainda tem de assinar o desafio. */
+  const id = String((d && d.id) || '').slice(0, 512);
+  /* O id só entra se a chave existir de verdade aqui. Apontar uma chave que já foi
+     descadastrada — de outro aparelho, ou com a conta recriada — faria o navegador não
+     achar nada e recusar com NotAllowedError, que é o MESMO erro de quando a pessoa
+     cancela: a tela não teria como explicar, e o toque não faria nada. Sem o id, a
+     tentativa cai no caminho descobrível, que funciona nos aparelhos atuais, e no
+     aparelho antigo resta a senha, que nunca deixa de funcionar. */
+  const aponta = /^[A-Za-z0-9_-]+$/.test(id)
+    && !!(await uma('SELECT id FROM credenciais WHERE id = $1', [id]));
   const opcoes = await generateAuthenticationOptions({
     rpID,
-    userVerification: 'required'
-    /* Sem allowCredentials: o aparelho oferece as chaves que tem para este site. */
+    userVerification: 'required',
+    ...(aponta ? { allowCredentials: [{ id }] } : {})
   });
   const desafioId = await guardarDesafio(opcoes.challenge, 'entrada', null);
   return { desafioId, opcoes };

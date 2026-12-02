@@ -9,7 +9,7 @@ import { decidirAtualizacao, commitDe, SEGUNDOS_AVISO,
 import { VERSAO, COMMIT, PUBLICADO } from './versao-carimbada.mjs';
 
 /* Os módulos de tela se registram ao serem importados. */
-import './telas-auth.js';
+import { prepararEntradaBio } from './telas-auth.js';
 import './telas-inicio.js';
 import './telas-formulario.js';
 import './telas-detalhe.js';
@@ -219,7 +219,12 @@ async function iniciar(){
     S.contaGuardada = conta;
     S.tela = 'desbloquear';
     S.pronto = true;
-    return render();
+    render();
+    /* O desafio da biometria fica pronto antes de alguém tocar no botão: é o que
+       mantém a chamada ao aparelho dentro da ativação do toque, no iPhone. */
+    await prepararEntradaBio();
+    if(S.tela === 'desbloquear') render();
+    return;
   }
   /* Sem sessão de pé, a marca de aparelho conhecido não tem a que se referir. */
   if(Store.aparelhoLembrado()) Store.esquecerAparelho();
@@ -227,6 +232,10 @@ async function iniciar(){
   S.tela = 'entrada';
   S.pronto = true;
   render();
+  /* Sem sessão, a entrada oferece a biometria se houver chave neste aparelho — é o
+     caminho de volta depois de os 30 dias do cookie vencerem. */
+  await prepararEntradaBio();
+  if(S.tela === 'entrada') render();
 }
 
 iniciar();

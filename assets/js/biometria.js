@@ -42,10 +42,23 @@ export async function disponivel(){
   } catch { return false; }
 }
 
+/* ---------- o desafio vem ANTES do toque ----------
+
+   No Safari do iOS a chamada ao WebAuthn tem de acontecer dentro da ativação do toque.
+   Buscar o desafio na rede primeiro gasta essa ativação — numa rede lenta de escola o
+   iPhone recusa com NotAllowedError, que é o mesmo erro de quando a pessoa cancela, e
+   por isso falharia em silêncio. Então a tela pede o desafio ao desenhar, e o toque já
+   o encontra pronto.
+
+   As duas funções abaixo são o par: `opcoes*` fala com o servidor, `*Com` fala com o
+   aparelho e é a que precisa do toque. */
+export const opcoesCadastro = () => Store.api('bioOpcoesCadastro');
+export const opcoesEntrada = id => Store.api('bioOpcoesEntrada', id ? { id } : {});
+
 /* ---------- cadastrar este aparelho ---------- */
-export async function cadastrar(apelido){
+export async function cadastrarCom(pre, apelido){
   if(!suportada()) throw new Error('Este navegador não trabalha com biometria.');
-  const { desafioId, opcoes } = await Store.api('bioOpcoesCadastro');
+  const { desafioId, opcoes } = pre;
 
   const cred = await navigator.credentials.create({ publicKey: {
     ...opcoes,
@@ -74,12 +87,18 @@ export async function cadastrar(apelido){
   return Store.api('bioCadastrar', { desafioId, resposta, apelido: apelido || '' });
 }
 
+/** Quando não houve como preparar antes: busca e age. Vale no Android e no
+    computador; no iPhone é o caminho que pode perder o gesto, por isso é o segundo. */
+export async function cadastrar(apelido){
+  return cadastrarCom(await opcoesCadastro(), apelido);
+}
+
 /* ---------- entrar ----------
    Sem login e sem senha: a chave é descobrível, então é o aparelho que diz de quem
    ela é. Serve no portão da abertura e também quando o cookie de sessão já venceu. */
-export async function entrar(){
+export async function entrarCom(pre){
   if(!suportada()) throw new Error('Este navegador não trabalha com biometria.');
-  const { desafioId, opcoes } = await Store.api('bioOpcoesEntrada');
+  const { desafioId, opcoes } = pre;
 
   const cred = await navigator.credentials.get({ publicKey: {
     ...opcoes,
@@ -105,6 +124,11 @@ export async function entrar(){
   };
   const { conta } = await Store.api('bioEntrar', { desafioId, resposta });
   return conta;
+}
+
+export async function entrar(){
+  const bio = Store.bioAqui();
+  return entrarCom(await opcoesEntrada(bio && bio.id));
 }
 
 /** O que o cancelamento do sistema devolve, para a tela não chamar de erro o que foi

@@ -764,7 +764,7 @@ async function despachar(acao, dados, req, res){
     case 'bioRemover':       return Bio.remover(await A.exigeSessao(req), dados);
     case 'bioOpcoesCadastro':return Bio.opcoesCadastro(await A.exigeSessao(req), req);
     case 'bioCadastrar':     return Bio.cadastrar(await A.exigeSessao(req), dados, req);
-    case 'bioOpcoesEntrada': return Bio.opcoesEntrada(req);
+    case 'bioOpcoesEntrada': return Bio.opcoesEntrada(dados, req);
     case 'bioEntrar':        return Bio.entrar(dados, req, res);
     /* Sem sessão de propósito: é o ponto da coisa — quem a usa não consegue entrar. */
     case 'recuperarSenha':      return recuperarSenha(dados);

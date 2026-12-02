@@ -35,7 +35,7 @@ const dentro = p => p.evaluate(() => {
 });
 
 /** Liga um autenticador de plataforma virtual nesta página. */
-async function autenticadorVirtual(ctx, p, { verificado = true } = {}){
+async function autenticadorVirtual(ctx, p, { verificado = true, descobrivel = true } = {}){
   const cdp = await ctx.newCDPSession(p);
   await cdp.send('WebAuthn.enable', { enableUI: false });
   const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
@@ -45,7 +45,7 @@ async function autenticadorVirtual(ctx, p, { verificado = true } = {}){
       /* "internal" é o que o navegador chama de autenticador de plataforma: a
          biometria do próprio aparelho, não uma chave USB. */
       transport: 'internal',
-      hasResidentKey: true,          // chave descobrível: entrar sem digitar o login
+      hasResidentKey: descobrivel,   // chave descobrível: entrar sem digitar o login
       hasUserVerification: true,
       isUserVerified: verificado,    // o "dedo confere" que o sistema responderia
       automaticPresenceSimulation: true
@@ -65,6 +65,10 @@ async function lerChave({ cdp, authenticatorId }){
   const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
   return credentials[0];
 }
+/** O CDP fala o id da chave em base64 comum, com + / e preenchimento; o WebAuthn e o
+    servidor falam base64url. Sem converter, comparar os dois dá sempre diferente. */
+const comoNoApp = id => String(id).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
 async function porChaveEm({ cdp, authenticatorId }, chave){
   await cdp.send('WebAuthn.addCredential', {
     authenticatorId, credential: { ...chave, rpId: 'localhost' }
@@ -118,6 +122,42 @@ async function porChaveEm({ cdp, authenticatorId }, chave){
     comLista.slice(0, 600));
  await p.evaluate(() => app.ir('home')); await p.waitForTimeout(700);
 
+ console.log('\n=== As opções não exigem chave descobrível ===');
+ /* Aqui a chave do primeiro aparelho ainda está cadastrada: é o estado em que a
+    pergunta sobre `allowCredentials` tem resposta.
+
+    "required" recusaria o cadastro de saída num iPad que não passe do iPadOS 15: a
+    biometria simplesmente não existiria naquele aparelho. */
+ const opcoesCad = await p.evaluate(() => fetch('/api', { method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body: JSON.stringify({ acao:'bioOpcoesCadastro', dados:{} }) })
+   .then(x => x.json()).then(r => r.dados && r.dados.opcoes));
+ ok('residentKey é "preferred", não "required"',
+    opcoesCad && opcoesCad.authenticatorSelection
+    && opcoesCad.authenticatorSelection.residentKey === 'preferred',
+    JSON.stringify(opcoesCad && opcoesCad.authenticatorSelection));
+ ok('e a verificação do usuário continua exigida',
+    opcoesCad.authenticatorSelection.userVerification === 'required');
+ ok('com o autenticador do próprio aparelho, não uma chave USB',
+    opcoesCad.authenticatorSelection.authenticatorAttachment === 'platform');
+
+ const comId = await p.evaluate(id => fetch('/api', { method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body: JSON.stringify({ acao:'bioOpcoesEntrada', dados:{ id } }) })
+   .then(x => x.json()).then(r => r.dados && r.dados.opcoes),
+   comoNoApp(chave.credentialId));
+ ok('passando o id guardado no aparelho, a chave é apontada pelo nome',
+    Array.isArray(comId.allowCredentials) && comId.allowCredentials.length === 1
+    && comId.allowCredentials[0].id === comoNoApp(chave.credentialId),
+    JSON.stringify(comId.allowCredentials) + ' · esperado ' + comoNoApp(chave.credentialId));
+ const semId = await p.evaluate(() => fetch('/api', { method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body: JSON.stringify({ acao:'bioOpcoesEntrada', dados:{} }) })
+   .then(x => x.json()).then(r => r.dados && r.dados.opcoes));
+ ok('e sem id nenhum a lista fica vazia, para o aparelho oferecer as que tem',
+    !semId.allowCredentials || !semId.allowCredentials.length,
+    JSON.stringify(semId.allowCredentials));
+
  console.log('\n=== O portão da abertura entra pela biometria, sem senha ===');
  const p2 = await ctx.newPage();
  const a2 = await autenticadorVirtual(ctx, p2);
@@ -164,10 +204,12 @@ async function porChaveEm({ cdp, authenticatorId }, chave){
  await p4.goto(BASE); await p4.waitForTimeout(2200);
  ok('sem cookie, a abertura cai na tela de entrada', await tela(p4) === 'entrada',
     'tela: ' + await tela(p4));
- /* A pista local é o que faz a tela oferecer o botão. Noutro aparelho ela não
-    existiria, e a entrada seria a de sempre. */
- await p4.evaluate(() => { try { localStorage.setItem('reg.bio',
-   JSON.stringify({ login:'tallita.lima', id:'x', desde:'x' })); } catch {} });
+ /* A pista local é o que faz a tela oferecer o botão, e leva o id da chave — é como o
+    app a escreve ao cadastrar. Noutro aparelho ela não existiria, e a entrada seria a
+    de sempre. */
+ await p4.evaluate(id => { try { localStorage.setItem('reg.bio',
+   JSON.stringify({ login:'tallita.lima', id, desde:'x' })); } catch {} },
+   comoNoApp(chave.credentialId));
  await p4.reload(); await p4.waitForTimeout(2400);
  ok('e a entrada oferece a biometria, sem pedir login',
     (await p4.locator('button:has-text("Entrar com a biometria")').count()) === 1,
@@ -177,6 +219,25 @@ async function porChaveEm({ cdp, authenticatorId }, chave){
  ok('a biometria entra sem login nem senha', await dentro(p4), 'tela: ' + await tela(p4));
  chave = await lerChave(a4);
  await ctx4.close();
+
+ console.log('\n=== Uma pista local velha não trava a biometria ===');
+ /* Se a pista aponta uma chave já descadastrada, apontá-la ao navegador faria ele não
+    achar nada e recusar com o mesmo erro de um cancelamento — o toque não faria nada e
+    a tela não teria como explicar. Então o servidor só aponta o que existe. */
+ const ctxV = await b.newContext({ viewport:{ width:430, height:900 } });
+ const pV = await ctxV.newPage();
+ const aV = await autenticadorVirtual(ctxV, pV);
+ await porChaveEm(aV, chave);
+ await pV.goto(BASE); await pV.waitForTimeout(2200);
+ await pV.evaluate(() => { try { localStorage.setItem('reg.bio',
+   JSON.stringify({ login:'tallita.lima', id:'chaveQueJaFoiDescadastrada', desde:'x' })); } catch {} });
+ await pV.reload(); await pV.waitForTimeout(2600);
+ await pV.click('button:has-text("Entrar com a biometria")');
+ await pV.waitForTimeout(3500);
+ ok('com a pista velha, a chave boa do aparelho ainda entra', await dentro(pV),
+    'tela: ' + await tela(pV) + ' · ' + (await texto(pV)).slice(0, 200));
+ chave = await lerChave(aV);
+ await ctxV.close();
 
  console.log('\n=== Uma biometria de outro aparelho não entra ===');
  const ctx5 = await b.newContext({ viewport:{ width:430, height:900 } });
@@ -237,6 +298,65 @@ async function porChaveEm({ cdp, authenticatorId }, chave){
     JSON.stringify(duas));
  ok('e a segunda já não acha o desafio: ele foi consumido', duas.dois === 'desafio',
     JSON.stringify(duas));
+
+ console.log('\n=== O desafio é pedido ANTES do toque ===');
+ /* No Safari do iOS a chamada ao WebAuthn tem de sair de dentro da ativação do toque.
+    Uma ida à rede na frente a gasta, e o iPhone recusa com o mesmo erro de quando a
+    pessoa cancela — falharia calado, e só no iPhone. Então a tela pede o desafio ao
+    aparecer. Isto se mede contando as chamadas: a de opções tem de existir ANTES do
+    primeiro toque. */
+ const ctx8 = await b.newContext({ viewport:{ width:430, height:900 } });
+ const p8 = await ctx8.newPage();
+ const a8 = await autenticadorVirtual(ctx8, p8);
+ await porChaveEm(a8, chave);
+ const chamadas = [];
+ p8.on('request', r => {
+   if(!r.url().includes('/api')) return;
+   const corpo = r.postData() || '';
+   const m = corpo.match(/"acao":"([^"]+)"/);
+   if(m) chamadas.push(m[1]);
+ });
+ await p8.goto(BASE); await p8.waitForTimeout(2600);
+ await p8.evaluate(() => { try { localStorage.setItem('reg.bio',
+   JSON.stringify({ login:'tallita.lima', id:'x', desde:'x' })); } catch {} });
+ await p8.reload(); await p8.waitForTimeout(2800);
+ ok('as opções da biometria já foram buscadas, sem ninguém tocar em nada',
+    chamadas.includes('bioOpcoesEntrada'), JSON.stringify(chamadas));
+ await ctx8.close();
+
+ console.log('\n=== Num aparelho sem chave descobrível, a biometria ainda funciona ===');
+ /* O iPad velho da escola. A chave existe, mas o navegador não a acha sozinho: quem a
+    aponta é o id guardado neste aparelho. Sem isso, a tela diria "nenhuma biometria"
+    com a chave ali. */
+ const ctx9 = await b.newContext({ viewport:{ width:430, height:900 } });
+ const p9 = await ctx9.newPage();
+ const a9 = await autenticadorVirtual(ctx9, p9, { descobrivel:false });
+ await p9.goto(BASE); await p9.waitForTimeout(2200);
+ await p9.evaluate(() => app.ir('entrar')); await p9.waitForTimeout(800);
+ await p9.fill('#f-login','tallita.lima'); await p9.fill('#f-senha','Gestora2026');
+ await p9.click('#view button[type=submit]'); await p9.waitForTimeout(3000);
+ ok('a oferta aparece mesmo neste aparelho', await tela(p9) === 'biometria',
+    'tela: ' + await tela(p9));
+ await p9.click('button:has-text("Usar a biometria deste aparelho")');
+ await p9.waitForTimeout(3500);
+ ok('o cadastro passa — era aqui que "required" barraria', await dentro(p9),
+    'tela: ' + await tela(p9) + ' · ' + (await texto(p9)).slice(0, 200));
+ const chave9 = await lerChave(a9);
+ ok('e a chave criada NÃO é descobrível, como num aparelho antigo',
+    !chave9.isResidentCredential);
+
+ const p10 = await ctx9.newPage();
+ const a10 = await autenticadorVirtual(ctx9, p10, { descobrivel:false });
+ await porChaveEm(a10, chave9);
+ await p10.goto(BASE); await p10.waitForTimeout(2800);
+ ok('a abertura seguinte oferece a biometria',
+    (await p10.locator('button:has-text("Entrar com a biometria")').count()) === 1,
+    await texto(p10));
+ await p10.click('button:has-text("Entrar com a biometria")');
+ await p10.waitForTimeout(3500);
+ ok('e ela entra, apontada pelo id guardado aqui', await dentro(p10),
+    'tela: ' + await tela(p10) + ' · ' + (await texto(p10)).slice(0, 200));
+ await ctx9.close();
 
  ok('nenhum erro de JavaScript', errs.length === 0, errs.join(' | '));
  await b.close();

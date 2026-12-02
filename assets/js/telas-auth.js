@@ -303,10 +303,16 @@ registrarTela('biometria', () => {
 async function pedirBiometria(conta){
   S.contaPendenteBio = conta;
   S.bioPossivel = false;
+  S.bioPreCadastro = null;
   ir('biometria');
   /* Sem travar a tela: ela nasce com o texto do toque e, se houver biometria, se
      redesenha num piscar com o texto certo. */
   try { S.bioPossivel = await Bio.disponivel(); } catch { S.bioPossivel = false; }
+  /* E o desafio do cadastro já fica pronto, pelo mesmo motivo do portão: no iPhone a
+     chamada ao aparelho não pode ter uma ida à rede na frente. */
+  if(S.bioPossivel){
+    try { S.bioPreCadastro = await Bio.opcoesCadastro(); } catch { S.bioPreCadastro = null; }
+  }
   if(S.tela === 'biometria') render();
 }
 
@@ -324,8 +330,12 @@ app.ativarBiometria = async ativar => {
 
   if(S.bioPossivel){
     S.ocupado = true; S.formErro = null; render();
+    const pre = S.bioPreCadastro;
+    S.bioPreCadastro = null;
     try {
-      const { id } = await Bio.cadastrar(nomeDoAparelho());
+      const { id } = pre
+        ? await Bio.cadastrarCom(pre, nomeDoAparelho())
+        : await Bio.cadastrar(nomeDoAparelho());
       Store.marcarBio(conta.login, id);
       Store.lembrarAparelho(conta.login);
     } catch(e){
@@ -769,6 +779,23 @@ app.lembrarEste = () => {
   render();
 };
 
+/* ---------------------------------------------------------------- preparar o toque
+
+   No Safari do iOS a chamada ao WebAuthn tem de sair de dentro da ativação do toque, e
+   buscar o desafio na rede antes a gasta: numa rede lenta o iPhone recusa, com o mesmo
+   erro de quando a pessoa cancela — falharia calado, e só no iPhone. Então a tela pede
+   o desafio ao aparecer, e o toque já o encontra pronto.
+
+   Chamado no arranque, nas duas telas que oferecem biometria. Falhar aqui não aparece
+   em tela nenhuma: sem o desafio pronto, `entrarComBio` busca na hora, que funciona no
+   Android e no computador. */
+export async function prepararEntradaBio(){
+  const bio = Store.bioAqui();
+  if(!bio || S.bioPreEntrada || S.modo !== 'api') return;
+  try { S.bioPreEntrada = await Bio.opcoesEntrada(bio.id); }
+  catch { S.bioPreEntrada = null; }
+}
+
 /* ---------------------------------------------------------------- o portão ao abrir
    Esta tela existia e nunca era alcançada: o app entrava sozinho a partir do cookie
    de sessão, e ela ficou escrita sem ninguém navegar para ela. Agora ela é o portão
@@ -872,15 +899,28 @@ app.senhaNoPortao = () => { S.pedirSenhaNoPortao = true; S.formErro = null; rend
 /* O portão pela biometria. Entrar aqui abre sessão nova, e é por isso que o mesmo
    caminho serve na tela de entrada, quando não há sessão nenhuma. */
 app.entrarComBio = async () => {
-  S.ocupado = true; S.formErro = null; render();
+  S.formErro = null;
+  /* O desafio pronto, se houver, é usado AQUI, sem rede pelo meio: é o que mantém a
+     ativação do toque viva no iPhone. Por isso nem o `render` do estado ocupado vem
+     antes — ele não gasta a ativação, mas a chamada ao aparelho tem de ser a primeira
+     coisa que acontece depois do toque. */
+  const pre = S.bioPreEntrada;
+  S.bioPreEntrada = null;
+  /* `render` é síncrono: não há `await` entre o toque e a chamada ao aparelho, então a
+     ativação continua de pé. Serve para o indicador de trabalho e, principalmente,
+     para desabilitar o botão — um segundo toque abortaria a primeira chamada. */
+  S.ocupado = true; render();
   try {
-    const conta = await Bio.entrar();
-    S.ocupado = false;
+    const conta = pre ? await Bio.entrarCom(pre) : await Bio.entrar();
     S.pedirSenhaNoPortao = false;
+    S.ocupado = false;
     return autenticar(conta);
   } catch(e){
     S.ocupado = false;
-    if(Bio.desistiu(e)) return render();
+    if(Bio.desistiu(e)){
+      render();
+      return prepararEntradaBio();
+    }
     /* A chave sumiu do servidor (descadastrada noutro aparelho, conta recriada): a
        pista local não vale mais, e insistir na biometria só repetiria o erro. */
     if(e && (e.codigo === 'bio' || e.codigo === 'inativo')){
@@ -888,7 +928,10 @@ app.entrarComBio = async () => {
       S.pedirSenhaNoPortao = true;
     }
     S.formErro = (e && e.message) || 'Não consegui entrar com a biometria.';
-    return render();
+    render();
+    /* O desafio foi consumido pela tentativa: repõe, para um segundo toque não
+       precisar de rede. */
+    return prepararEntradaBio().then(() => { if(S.tela === 'desbloquear' || S.tela === 'entrada') render(); });
   }
 };
 
@@ -897,6 +940,8 @@ app.usarOutra = () => {
   S.contaGuardada = null;
   S.pedirSenhaNoPortao = false;
   ir('entrada', { guardar:false });
+  /* A entrada também oferece biometria quando há chave aqui. */
+  prepararEntradaBio().then(() => { if(S.tela === 'entrada') render(); });
 };
 
 export { senhaTemporaria };
