@@ -134,15 +134,21 @@ const dentro = p => p.evaluate(() => {
  ok('e abrir de novo não encontra mais sessão nenhuma',
     await tela(p5) === 'entrada', 'tela: ' + await tela(p5));
 
- console.log('\n=== A tela de oferta não promete digital que não existe ===');
+ console.log('\n=== Sem biometria no aparelho, a oferta não a promete ===');
+ /* Esta suíte roda sem autenticador virtual, então o navegador responde que não há
+    biometria de plataforma — é o caso do computador da sala, sem leitor. A oferta tem
+    de falar do toque, e não do dedo. Quem cobre o caso com biometria é
+    navegador-biometria.mjs, que liga um autenticador virtual. */
  await p5.evaluate(() => app.ir('entrar')); await p5.waitForTimeout(900);
  await p5.fill('#f-login', 'tallita.lima'); await p5.fill('#f-senha', 'Gestora2026');
  await p5.click('#view button[type=submit]'); await p5.waitForTimeout(2800);
  ok('depois do login vem a oferta de desbloqueio rápido',
     await tela(p5) === 'biometria', 'tela: ' + await tela(p5));
  const t5 = await texto(p5);
- ok('ela fala de poupar a senha, e não de biometria',
-    /um toque/i.test(t5) && !/digital|biometr|rosto/i.test(t5), t5.slice(0, 300));
+ ok('ela fala do toque, porque é o que este aparelho tem',
+    /um toque/i.test(t5), t5.slice(0, 300));
+ ok('e não promete digital nem rosto',
+    !/digital|biometr|rosto/i.test(t5), t5.slice(0, 300));
 
  ok('nenhum erro de JavaScript', errs.length === 0, errs.join(' | '));
  await b.close();

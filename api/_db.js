@@ -135,10 +135,36 @@ const ESQUEMA = [
   `UPDATE alunos SET demo = true WHERE demo = false AND id IN ('c1','c2','c3','c4','c5','c6')`,
   `UPDATE turmas SET demo = true WHERE demo = false AND id IN ('t1','t2','t3')`,
 
+  /* Biometria do aparelho (WebAuthn). Fica aqui a chave PÚBLICA, que não abre nada
+     por si: a privada nunca sai do aparelho, e a digital nunca sai nem dele.
+     `id` é o id da credencial, único por aparelho e por conta. */
+  `CREATE TABLE IF NOT EXISTS credenciais (
+     id            TEXT PRIMARY KEY,
+     login         TEXT NOT NULL,
+     chave_publica TEXT NOT NULL,
+     contador      INTEGER NOT NULL DEFAULT 0,
+     transportes   TEXT NOT NULL DEFAULT '',
+     apelido       TEXT,
+     criada_em     TIMESTAMPTZ NOT NULL DEFAULT now(),
+     usada_em      TIMESTAMPTZ
+   )`,
+  /* O desafio de cada tentativa de biometria. Numa tabela e não num cookie porque
+     cada requisição pode cair numa instância diferente; de uso único, apagado na
+     conferência, para a mesma resposta não entrar duas vezes. */
+  `CREATE TABLE IF NOT EXISTS desafios (
+     id         TEXT PRIMARY KEY,
+     desafio    TEXT NOT NULL,
+     finalidade TEXT NOT NULL,
+     login      TEXT,
+     expira_em  TIMESTAMPTZ NOT NULL
+   )`,
+
   `CREATE INDEX IF NOT EXISTS idx_ocorrencias_criado ON ocorrencias (criado_em DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_sessoes_expira ON sessoes (expira_em)`,
   `CREATE INDEX IF NOT EXISTS idx_anexos_expira ON anexos (expira_em)`,
-  `CREATE INDEX IF NOT EXISTS idx_log_quando ON log (quando DESC)`
+  `CREATE INDEX IF NOT EXISTS idx_log_quando ON log (quando DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_credenciais_login ON credenciais (login)`,
+  `CREATE INDEX IF NOT EXISTS idx_desafios_expira ON desafios (expira_em)`
 ];
 
 /* ---------- maiúscula nos nomes já gravados ----------

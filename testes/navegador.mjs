@@ -22,6 +22,7 @@ const SUITES = ['navegador-busca.mjs', 'navegador-relatorio.mjs', 'navegador-reg
                 'navegador-recuperar.mjs', 'navegador-papel.mjs', 'navegador-citacoes.mjs',
                 'navegador-tabela.mjs', 'navegador-navegacao.mjs',
                 'navegador-versao.mjs', 'navegador-portao.mjs',
+                'navegador-biometria.mjs',
                 'navegador-varredura.mjs',
                 'navegador-vocabulario.mjs'];
 

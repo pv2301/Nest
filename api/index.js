@@ -5,6 +5,7 @@
 const { consultar, uma, todas, registrar } = require('./_db');
 const A = require('./_auth');
 const { podeVer, listarDe, ajustarAnexo } = require('./foto');
+const Bio = require('./biometria');
 
 /* As regras moram num módulo só, compartilhado com o navegador. É ESM e isto aqui é
    CommonJS, então entra por import dinâmico, cacheado na primeira vez. */
@@ -410,7 +411,11 @@ const ACOES_ROTULO = {
   visibilidade_foto:'Mudou a exibição de uma imagem',
   preserva_foto:'Mudou a preservação de um anexo',
   retencao_foto:'Foto apagada pela retenção', limpeza_diaria:'Limpeza diária',
-  demo_carregada:'Carregou a demonstração', demo_limpa:'Limpou a demonstração'
+  demo_carregada:'Carregou a demonstração', demo_limpa:'Limpou a demonstração',
+  entrada_bio:'Entrou com a biometria do aparelho',
+  bio_cadastrada:'Cadastrou a biometria de um aparelho',
+  bio_removida:'Descadastrou a biometria de um aparelho',
+  bio_negada:'Tentativa de biometria recusada'
 };
 
 async function auditoria(eu, d){
@@ -751,6 +756,16 @@ async function despachar(acao, dados, req, res){
     case 'ocorrenciasRemovidas':return ocorrenciasRemovidas(await A.exigeGestao(req));
     case 'auditoria':           return auditoria(await A.exigeGestao(req), dados);
     case 'gerarRecuperacao':    return gerarRecuperacao(await A.exigeSessao(req), dados);
+
+    /* Biometria do aparelho. Cadastrar exige sessão — é dizer "este aparelho sou
+       eu", e só quem já provou quem é pode dizer isso. Entrar não exige, e é o ponto:
+       serve no portão da abertura e também depois de o cookie de 30 dias vencer. */
+    case 'bioCredenciais':   return Bio.listar(await A.exigeSessao(req));
+    case 'bioRemover':       return Bio.remover(await A.exigeSessao(req), dados);
+    case 'bioOpcoesCadastro':return Bio.opcoesCadastro(await A.exigeSessao(req), req);
+    case 'bioCadastrar':     return Bio.cadastrar(await A.exigeSessao(req), dados, req);
+    case 'bioOpcoesEntrada': return Bio.opcoesEntrada(req);
+    case 'bioEntrar':        return Bio.entrar(dados, req, res);
     /* Sem sessão de propósito: é o ponto da coisa — quem a usa não consegue entrar. */
     case 'recuperarSenha':      return recuperarSenha(dados);
     case 'contas':           return (await A.exigeGestao(req)) &&
