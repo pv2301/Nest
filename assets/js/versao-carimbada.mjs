@@ -25,6 +25,6 @@
    `COMMIT`: dois builds podem levar o mesmo número se alguém editar o package.json
    sem publicar, e o commit não mente. */
 
-export const VERSAO = '0.1.4';
-export const COMMIT = '53eb0e4';
-export const PUBLICADO = '2026-12-02T12:03:28';
+export const VERSAO = '0.1.5';
+export const COMMIT = '566bfd3';
+export const PUBLICADO = '2026-12-02T14:31:12';

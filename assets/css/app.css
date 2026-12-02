@@ -646,8 +646,12 @@ textarea.input{min-height:96px;resize:vertical;line-height:1.55;font-size:14.5px
    marca de escolhida NUNCA apareceu: fundo transparente, círculo vazio e nenhum ✓. A
    escolhida ficava idêntica a uma não escolhida, e só a marca acima do campo contava a
    história. */
+/* O estado é dito pelo FUNDO e pelo CHECKBOX, e só por eles. O nome não engrossa nem
+   muda de cor: negrito no mesmo corpo lê como corpo maior, e a linha parecia de outro
+   tamanho — a ênfase disputava com os dois sinais que realmente dizem "escolhida".
+   Sem a troca de cor o nome ainda ganha contraste: 11,9:1 contra o fundo destacado,
+   nos dois temas, onde a cor de destaque dava 6,4:1 no claro. */
 .cl-op[aria-selected="true"]{background:var(--accent-soft)}
-.cl-op[aria-selected="true"] .cl-nome{font-weight:600;color:var(--accent-text)}
 .cl-op[aria-selected="true"] .mk{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .cl-op[aria-selected="true"] .mk::after{content:"\2713"}
 .cl-vazio{font-size:12.5px;color:var(--muted);padding:16px 15px;margin:0}
