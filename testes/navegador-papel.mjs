@@ -6,7 +6,7 @@
 
    O que estava errado não era o chip, que tem 44px e responde. Era a lista de
    crianças: por ser de escolha múltipla ela não fecha a cada toque, de propósito, e
-   sem uma saída explícita virava armadilha. Ela ocupa 46vh com rolagem própria e
+   sem uma saída explícita virava armadilha. Ela tem rolagem própria e
    overscroll-behavior:contain, então quem tentava rolar para alcançar o campo
    seguinte rolava a lista por dentro e a página não andava. Medido num Pixel 7 com
    duas crianças escolhidas: o primeiro chip de papel ficava em y=975 numa tela de

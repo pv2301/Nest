@@ -173,21 +173,25 @@ const sobre = n => n.split(' ').slice(-1)[0];
  const nomear = async kid => { await p.evaluate(k => { app.fichaNomeada(k); app.render(); }, kid);
    await p.waitForTimeout(500); };
 
- /* --- escolhida sai da lista; o × a devolve ---------------------------------- */
- /* A criança escolhida vira uma marca acima do campo. Deixá-la também na lista mostra
-    a mesma criança duas vezes, e tocar nela ali a DESMARCA — o contrário do que o
-    toque sugere. */
- /* O nome vem de `.cl-nome`, e não da primeira linha do texto: a opção começa pelas
+ /* --- a escolhida FICA na lista, marcada ------------------------------------
+    É o padrão de toda lista de múltipla escolha do app. Houve aqui o contrário — a
+    escolhida saía da lista —, e saiu: numa lista longa, como a de crianças do
+    formulário, a linha some e a de baixo sobe para debaixo do dedo, e o segundo toque
+    acrescenta a CRIANÇA ERRADA. Esta suíte guarda o padrão nos dois lados: a opção
+    continua lá, vem marcada, e o toque nela desmarca.
+
+    O nome vem de `.cl-nome`, e não da primeira linha do texto: a opção começa pelas
     iniciais do avatar, e ler por linha devolvia "AG" no lugar de "Alice Gomes". */
  const opcoesAbertas = async () => {
    const r = await p.evaluate(async () => {
      app.abrirLista('nomeadas');
      await new Promise(x => setTimeout(x, 350));
-     const ops = [...document.querySelectorAll('#ops-nomeadas .cl-op')]
-       .map(e => (e.querySelector('.cl-nome') || e).textContent.trim());
-     const vazio = document.querySelector('#ops-nomeadas .cl-vazio');
+     const ops = [...document.querySelectorAll('#ops-nomeadas .cl-op')].map(e => ({
+       nome: (e.querySelector('.cl-nome') || e).textContent.trim(),
+       marcada: e.getAttribute('aria-pressed') === 'true'
+     }));
      app.fecharLista();
-     return { ops, vazio: vazio ? vazio.textContent.trim() : null };
+     return ops;
    });
    await p.waitForTimeout(450);
    return r;
@@ -201,16 +205,27 @@ const sobre = n => n.split(' ').slice(-1)[0];
    }));
 
  let lista = await opcoesAbertas();
- ok('com ninguém nomeada, as três estão na lista', lista.ops.length === 3,
-    JSON.stringify(lista.ops));
+ ok('as três estão na lista', lista.length === 3, JSON.stringify(lista));
+ ok('e nenhuma nasce marcada', lista.every(o => !o.marcada), JSON.stringify(lista));
 
  await nomear(a1.id);
  lista = await opcoesAbertas();
- ok('escolhida uma, sobram duas na lista',
-    lista.ops.length === 2 && !lista.ops.includes(n1), JSON.stringify(lista.ops));
- ok('e ela aparece como marca acima do campo',
+ ok('escolhida uma, as três CONTINUAM na lista — nada se mexe sob o dedo',
+    lista.length === 3, JSON.stringify(lista));
+ ok('e só ela vem marcada',
+    lista.filter(o => o.marcada).map(o => o.nome).join() === n1, JSON.stringify(lista));
+ ok('aparecendo também como marca acima do campo',
     (await marcas()).includes(n1), JSON.stringify(await marcas()));
 
+ /* Tocar na opção já marcada desmarca: é o gesto que o ✓ promete. */
+ await p.evaluate(k => app.escolherLista('nomeadas', k), a1.id);
+ await p.waitForTimeout(700);
+ lista = await opcoesAbertas();
+ ok('tocando nela de novo, desmarca', lista.every(o => !o.marcada), JSON.stringify(lista));
+ ok('e a marca acima some junto', (await marcas()).length === 0, JSON.stringify(await marcas()));
+
+ /* O × da marca é o outro caminho de volta, e os dois convivem. */
+ await nomear(a1.id);
  await p.evaluate(nome => {
    const t = [...document.querySelectorAll('[data-escolha="nomeadas"] .tok')]
      .find(x => x.innerText.includes(nome));
@@ -218,20 +233,17 @@ const sobre = n => n.split(' ').slice(-1)[0];
    if(x) x.click();
  }, n1);
  await p.waitForTimeout(900);
- lista = await opcoesAbertas();
- ok('tocando no × da marca, ela volta para a lista',
-    lista.ops.length === 3 && lista.ops.includes(n1), JSON.stringify(lista.ops));
+ ok('o × da marca também desmarca',
+    (await opcoesAbertas()).every(o => !o.marcada));
 
- /* Com todas escolhidas, "Nada encontrado" seria mentira: elas existem, e estão todas
-    acima, como marcas. */
+ /* Com todas escolhidas, as três seguem na lista, as três marcadas. */
  await nomear(a1.id); await nomear(a2.id); await nomear(a3.id);
  lista = await opcoesAbertas();
- ok('com todas nomeadas, a lista explica em vez de dizer "Nada encontrado"',
-    lista.ops.length === 0 && /já estão nomeadas/i.test(lista.vazio || ''),
-    JSON.stringify(lista));
+ ok('com todas nomeadas, as três continuam à vista e marcadas',
+    lista.length === 3 && lista.every(o => o.marcada), JSON.stringify(lista));
  await nomear(a3.id);
- ok('e a citada volta sozinha quando se desfaz só ela',
-    (await opcoesAbertas()).ops.length === 1);
+ ok('e desfazer só a citada deixa duas marcadas',
+    (await opcoesAbertas()).filter(o => o.marcada).length === 2);
  /* --- fim do bloco da lista --------------------------------------------------
 
     Estado ao sair daqui: a1 e a2 nomeadas, a citada não — que é exatamente o que as
@@ -246,18 +258,21 @@ const sobre = n => n.split(' ').slice(-1)[0];
     /criança [ABC]/i.test(t) && (t.match(/criança [ABC]/gi) || []).length >= 1, t.slice(0, 400));
 
  /* A citada só na narrativa também está no controle: é um nome de criança no papel, e
-    esconder ou nomear é a mesma decisão. Com as duas envolvidas já nomeadas, ela é a
-    única que resta na lista — e vem dizendo de onde saiu. */
+    esconder ou nomear é a mesma decisão. Com as duas envolvidas nomeadas, ela é a única
+    SEM marca — e é a única que diz de onde saiu. */
  const opcoesDeNome = await p.evaluate(async () => {
    app.abrirLista('nomeadas');
    await new Promise(r => setTimeout(r, 300));
-   const ops = [...document.querySelectorAll('#ops-nomeadas .cl-op')].map(x => x.innerText.trim());
+   const ops = [...document.querySelectorAll('#ops-nomeadas .cl-op')].map(x => ({
+     texto: x.innerText.trim(), marcada: x.getAttribute('aria-pressed') === 'true' }));
    app.fecharLista();
    return ops;
  });
  await p.waitForTimeout(400);
- ok('resta a citada na narrativa, e ela diz que é citada',
-    opcoesDeNome.length === 1 && /citada na narrativa/i.test(opcoesDeNome[0] || ''),
+ const semMarca = opcoesDeNome.filter(o => !o.marcada);
+ ok('a citada na narrativa é a única sem marca, e diz que é citada',
+    opcoesDeNome.length === 3 && semMarca.length === 1
+    && /citada na narrativa/i.test(semMarca[0].texto),
     JSON.stringify(opcoesDeNome));
 
  /* Volta ao estado de antes, para o resto da suíte seguir do mesmo ponto. */
