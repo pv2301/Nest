@@ -18,7 +18,7 @@
    A lista abre no fluxo, empurrando o conteúdo, em vez de flutuar: flutuando seria
    cortada pelo recorte de rolagem. */
 
-import { S, app, render } from './core.js';
+import { S, app, render, posRender } from './core.js';
 import { esc, semAcento, ICON, svgIc } from './util.js';
 
 /* Configuração de cada controle desenhado: os handlers globais só recebem strings
@@ -84,30 +84,20 @@ function chips(cfg){
 }
 
 /* ---------------------------------------------------------------- campo com lista */
+/* A escolhida CONTINUA na lista, marcada com o ✓ — é o padrão de toda lista de
+   múltipla escolha do app, e tocar nela de novo desmarca.
+
+   Houve aqui uma opção `escondeEscolhidas`, que tirava a escolhida da lista. Saiu: numa
+   lista longa — a de crianças tem a escola inteira — a linha some e a de baixo sobe
+   para debaixo do dedo, e o segundo toque acrescenta a CRIANÇA ERRADA. Num registro
+   sobre crianças esse erro é pior que desmarcar quem estava, e mais difícil de notar.
+   Com a marca, nada se mexe sob o dedo e o estado aparece duas vezes: o ✓ na linha e a
+   marca acima do campo. */
 function opcoesHTML(cfg, q){
   const sel = selecionados(cfg);
-  /* `escondeEscolhidas`: quem já foi escolhida sai da lista, porque ela já está à
-     vista como marca acima do campo, e tirá-la de lá é no × da própria marca. Sem
-     isso a lista mostra a mesma criança duas vezes — uma como opção, outra como
-     escolhida — e tocar na opção a desmarca, que é o contrário do que o toque
-     sugere.
-
-     Não vale para toda lista múltipla: onde escolher e desescolher na mesma lista é o
-     gesto esperado, a opção continua lá. Quem pede é quem monta o campo. */
-  const todas = normaliza(cfg.opcoes);
-  const disponiveis = cfg.escondeEscolhidas
-    ? todas.filter(o => !sel.includes(o.valor))
-    : todas;
-  const lista = filtra(disponiveis, q);
-  if(!lista.length){
-    /* Com tudo escolhido e sem busca, "Nada encontrado" seria enganoso: há opções, e
-       elas estão todas acima, como marcas. */
-    const tudoEscolhido = cfg.escondeEscolhidas && !q
-      && todas.length > 0 && disponiveis.length === 0;
-    return `<p class="cl-vazio">${esc(tudoEscolhido
-      ? (cfg.vazioTudoEscolhido || 'Todas já foram escolhidas.')
-      : (cfg.vazio || 'Nada encontrado.'))}</p>`;
-  }
+  const lista = filtra(normaliza(cfg.opcoes), q);
+  if(!lista.length)
+    return `<p class="cl-vazio">${esc(cfg.vazio || 'Nada encontrado.')}</p>`;
   return lista.map(o => {
     const on = sel.includes(o.valor);
     return `<button type="button" class="cl-op" role="option" aria-selected="${on}"
@@ -196,15 +186,101 @@ export function escolha(cfg){
 }
 
 /* ---------------------------------------------------------------- handlers */
+/* ---------------------------------------------------------------- caber na tela
+
+   O painel não pode passar da área visível, em aparelho nenhum. A conta é sempre a
+   mesma, e é proporção do espaço que sobra ABAIXO DO CAMPO — não da tela inteira:
+
+     disponível = base da área útil − topo do painel − folga
+
+   A base da área útil é o topo da barra de abas, quando ela existe, e a base da área
+   visível quando não. A área visível vem do `visualViewport`, que é o único que enxerga
+   o teclado: no iOS o `innerHeight` não muda quando ele sobe, e é justamente com o
+   teclado aberto que a lista é usada, porque a busca recebe foco ao abrir.
+
+   O teto de 70dvh fica no CSS. Aqui só se mede o disponível.
+
+   Abaixo de PISO_OPCOES não vale mais espremer: a lista viraria uma fresta. Nesse caso
+   o painel fica no tamanho mínimo e é a página que rola até ele. */
+const FOLGA = 8;
+const PISO_OPCOES = 104;            // duas linhas de opção
+
+function espacoUtil(){
+  const vv = window.visualViewport;
+  const base = vv ? vv.height + vv.offsetTop : window.innerHeight;
+  const abas = document.querySelector('.tabbar');
+  if(!abas) return base;
+  const topo = abas.getBoundingClientRect().top;
+  /* Com a barra de abas fora da área visível (teclado aberto no Android, que a empurra
+     para baixo), quem manda é a área visível. */
+  return Math.min(base, topo);
+}
+
+/* Rolar o que sobrar, pela conta — e não por `scrollIntoView`.
+
+   A barra de abas é fixa por cima do conteúdo: para o navegador, a área atrás dela está
+   visível, então `scrollIntoView` acha que o painel já está à vista e não rola nada. Em
+   tela curta, onde o painel bate no piso de duas linhas e ainda passa alguns pixels da
+   barra, era exatamente isso que deixava o Pronto escondido. */
+function trazerParaVista(painel){
+  const sobra = painel.getBoundingClientRect().bottom - espacoUtil() + FOLGA;
+  if(sobra <= 0) return;
+  const caixa = document.getElementById('scroll');
+  (caixa || window).scrollBy({ top: sobra, behavior: 'smooth' });
+}
+
+function ajustarAltura(id){
+  const campo = document.querySelector(`[data-escolha="${id}"]`);
+  const painel = campo && campo.querySelector('.cl-lista');
+  if(!painel) return;
+  const fixos = ['.cl-busca', '.cl-rodape', '.cl-pronto']
+    .reduce((t, sel) => {
+      const e = painel.querySelector(sel);
+      return t + (e ? e.getBoundingClientRect().height : 0);
+    }, 0);
+  const disponivel = espacoUtil() - painel.getBoundingClientRect().top - FOLGA;
+  const minimo = fixos + PISO_OPCOES;
+  painel.style.setProperty('--cl-alt', Math.max(disponivel, minimo) + 'px');
+  /* Quando o piso ganhou do disponível, o painel passa da barra de abas pelo tanto que
+     faltou. A página rola essa diferença, e aí ele cabe. */
+  if(disponivel < minimo) trazerParaVista(painel);
+}
+
+/* Todo desenho refaz a medida, porque todo desenho recria o painel e apaga o
+   `--cl-alt` dele. E a medida muda de verdade a cada escolha: as marcas acima do campo
+   crescem, quebram linha e empurram o painel para baixo, encolhendo o que sobra. */
+posRender.push(() => { if(S.listaAberta) ajustarAltura(S.listaAberta); });
+
+/* Enquanto a lista está aberta, o painel acompanha o teclado e o giro da tela. */
+let seguindo = null;
+function seguirTela(id){
+  pararDeSeguir();
+  seguindo = () => ajustarAltura(id);
+  window.visualViewport
+    ? window.visualViewport.addEventListener('resize', seguindo)
+    : window.addEventListener('resize', seguindo);
+}
+function pararDeSeguir(){
+  if(!seguindo) return;
+  window.visualViewport
+    ? window.visualViewport.removeEventListener('resize', seguindo)
+    : window.removeEventListener('resize', seguindo);
+  seguindo = null;
+}
+
 app.abrirLista = id => {
   S.listaAberta = S.listaAberta === id ? null : id;
   render();
-  if(S.listaAberta !== id) return;
+  if(S.listaAberta !== id) return pararDeSeguir();
   const b = document.getElementById('bl-' + id);
   if(b) b.focus();
-  /* Abrindo perto do rodapé, as opções nasceriam abaixo da dobra. */
-  const lista = document.getElementById('ops-' + id);
-  if(lista) lista.scrollIntoView({ block:'nearest', behavior:'smooth' });
+  ajustarAltura(id);
+  seguirTela(id);
+  /* O PAINEL, e não as opções: mirar `#ops-<id>` encostava a base das OPÇÕES no limite
+     e deixava o rodapé e o botão Pronto logo abaixo dele, sempre fora da tela. */
+  const campo = document.querySelector(`[data-escolha="${id}"]`);
+  const painel = campo && campo.querySelector('.cl-lista');
+  if(painel) trazerParaVista(painel);
 };
 
 app.filtrarLista = (id, q) => {
@@ -227,6 +303,7 @@ export function fecharLista(){
   if(!S.listaAberta) return false;
   const id = S.listaAberta;
   S.listaAberta = null;
+  pararDeSeguir();
   render();
   const campo = document.getElementById('cp-' + id);
   if(campo) campo.focus();

@@ -506,17 +506,15 @@ registrarTela('ficha', () => {
         <span class="fs11 muted">Nomes trocados por Criança A, B, C…</span></span>
         <span class="track"></span></button>
 
-      <!-- Quem é nomeada: lista múltipla, nos DOIS documentos. Tirar da lista esconde,
-           escolher nomeia — as duas faces da mesma escolha num controle só. As opções
+      <!-- Quem é nomeada: lista múltipla, nos DOIS documentos. Desmarcar esconde,
+           marcar nomeia — as duas faces da mesma escolha num controle só. As opções
            vêm do mapa, que é exatamente quem este documento pode nomear ou esconder:
-           as envolvidas e as citadas na narrativa. -->
+           as envolvidas e as citadas na narrativa.
+
+           A escolhida fica na lista, com o ✓, como em todo campo de múltipla escolha
+           do app. -->
       ${f.semIdentificar && mapa.length ? escolha({
           id:'nomeadas', rotulo:'Quem é nomeada', multipla:true,
-          /* Escolhida sai da lista: ela passa a ser uma marca acima do campo, e é no ×
-             dela que se desfaz. Na lista, tocar no nome já escolhido desmarcaria — o
-             contrário do que o toque sugere. */
-          escondeEscolhidas:true,
-          vazioTudoEscolhido:'Todas as crianças já estão nomeadas.',
           opcoes: mapa.map(p => ({ valor:p.kid, nome:p.nome,
             sub: p.citada ? 'citada na narrativa' : '', ini: iniciais(p.nome) })),
           valor: (f.nomeados || []).slice(),
