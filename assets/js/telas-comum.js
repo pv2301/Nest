@@ -207,14 +207,12 @@ export function blocoCitacoes(pendentes, aoResponder){
         sub:[c.turma ? 'Turma ' + c.turma : '', idadeDe(c.nascimento)].filter(Boolean).join(' · ') }));
       ops.push({ valor:'nao', nome:'Não é uma criança', sub:'Adulto, lugar, outra coisa' });
       return `<div class="notice alert"><span class="ic">?</span><div class="grow">
-        <p style="margin:0 0 9px"><b>${esc(p.texto)}</b> pode ser mais de uma criança.
-          Quem você quis dizer?</p>
+        <p style="margin:0 0 9px"><b>${esc(p.texto)}</b> — qual criança?</p>
         ${escolha({ id:'cit-' + chaveId(p.forma), opcoes:ops, valor:'', placeholder:'Escolher a criança',
           vazio:'Nenhuma criança com esse nome.',
           aoEscolher:v => aoResponder(p.forma, v === 'nao' ? '' : v) })}
         ${p.candidatos.length > 1 ? `<p class="fs11 muted" style="margin:9px 0 0">
-          Se forem crianças diferentes na mesma frase, escreva o nome completo de cada
-          uma — aí não há dúvida a resolver.</p>` : ''}
+          Se forem crianças diferentes, escreva o nome completo de cada uma.</p>` : ''}
       </div></div>`;
     }).join('')}
   </div>`;

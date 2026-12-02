@@ -38,7 +38,7 @@ const texto = p => p.locator('#view').innerText();
  ok('a entrada no sistema está registrada', /Entrou/.test(aud), aud.slice(0,200));
  ok('a demonstração carregada também', /Carregou a demonstração/.test(aud));
  ok('cada linha diz quem foi', /Tallita Lima/.test(aud));
- ok('e a tela avisa que não dá para apagar', /não pode ser editada nem apagada/i.test(aud));
+ ok('e a tela avisa que não dá para apagar', /ningu[ée]m edita nem apaga/i.test(aud));
  ok('não existe botão de apagar na auditoria',
     (await p.locator('#view button:has-text("Apagar")').count()) === 0);
 

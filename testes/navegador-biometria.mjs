@@ -94,7 +94,7 @@ async function porChaveEm({ cdp, authenticatorId }, chave){
  ok('e fala de biometria, não só de um toque',
     /biometria/i.test(ofer), ofer.slice(0, 300));
  ok('dizendo que o aparelho pode pedir o código dele — o que a web não deixa escolher',
-    /c[óo]digo de desbloqueio/i.test(ofer), ofer.slice(0, 400));
+    /c[óo]digo do aparelho/i.test(ofer), ofer.slice(0, 400));
 
  console.log('\n=== Cadastrar cria a chave no aparelho ===');
  await p.click('button:has-text("Usar a biometria deste aparelho")');

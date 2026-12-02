@@ -37,8 +37,9 @@ function umaFoto(o, f){
       : `<div class="photo">Escondida neste registro</div>`}
     <button class="switch" aria-pressed="${!!f.noRegistro}"
       onclick="app.mostrarFoto('${esc(o.id)}','${esc(f.id)}',${!f.noRegistro})">
-      <span class="grow"><span style="display:block;font-size:13px;font-weight:600">Exibir no registro</span>
-      <span class="fs11 muted">Quem abrir o registro vê a imagem</span></span>
+      <!-- Sem subtítulo: "Quem abrir o registro vê a imagem" era o rótulo dito outra
+           vez, e com três imagens eram três linhas. -->
+      <span class="grow"><span style="display:block;font-size:13px;font-weight:600">Exibir no registro</span></span>
       <span class="track"></span></button>
     ${gestao ? `<button class="btn ghost sm" style="width:100%"
       onclick="app.preservar('${esc(o.id)}','${esc(f.id)}',${!f.preservado})">${f.preservado

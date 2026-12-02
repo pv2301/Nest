@@ -38,7 +38,7 @@ const texto = p => p.locator('#view').innerText();
  ok('o perfil oferece criar o código',
     (await p.locator('.urow:has-text("Código de recuperação")').count()) === 1, await texto(p));
  ok('e diz para que serve antes de criar',
-    /trocar a senha sozinha/i.test(await texto(p)), await texto(p));
+    /sem a gest[ãa]o/i.test(await texto(p)), await texto(p));
 
  await t.tocarElemento('.urow:has-text("Código de recuperação")');
  await p.waitForTimeout(1600);
