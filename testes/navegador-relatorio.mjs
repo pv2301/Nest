@@ -172,7 +172,70 @@ const sobre = n => n.split(' ').slice(-1)[0];
 
  const nomear = async kid => { await p.evaluate(k => { app.fichaNomeada(k); app.render(); }, kid);
    await p.waitForTimeout(500); };
- await nomear(a1.id); await nomear(a2.id);
+
+ /* --- escolhida sai da lista; o × a devolve ---------------------------------- */
+ /* A criança escolhida vira uma marca acima do campo. Deixá-la também na lista mostra
+    a mesma criança duas vezes, e tocar nela ali a DESMARCA — o contrário do que o
+    toque sugere. */
+ /* O nome vem de `.cl-nome`, e não da primeira linha do texto: a opção começa pelas
+    iniciais do avatar, e ler por linha devolvia "AG" no lugar de "Alice Gomes". */
+ const opcoesAbertas = async () => {
+   const r = await p.evaluate(async () => {
+     app.abrirLista('nomeadas');
+     await new Promise(x => setTimeout(x, 350));
+     const ops = [...document.querySelectorAll('#ops-nomeadas .cl-op')]
+       .map(e => (e.querySelector('.cl-nome') || e).textContent.trim());
+     const vazio = document.querySelector('#ops-nomeadas .cl-vazio');
+     app.fecharLista();
+     return { ops, vazio: vazio ? vazio.textContent.trim() : null };
+   });
+   await p.waitForTimeout(450);
+   return r;
+ };
+ /* Na marca o nome é texto solto entre o avatar e o ×; tirar os dois deixa só ele. */
+ const marcas = () => p.evaluate(() =>
+   [...document.querySelectorAll('[data-escolha="nomeadas"] .tok')].map(t => {
+     const c = t.cloneNode(true);
+     c.querySelectorAll('.avatar, .x').forEach(e => e.remove());
+     return c.textContent.trim();
+   }));
+
+ let lista = await opcoesAbertas();
+ ok('com ninguém nomeada, as três estão na lista', lista.ops.length === 3,
+    JSON.stringify(lista.ops));
+
+ await nomear(a1.id);
+ lista = await opcoesAbertas();
+ ok('escolhida uma, sobram duas na lista',
+    lista.ops.length === 2 && !lista.ops.includes(n1), JSON.stringify(lista.ops));
+ ok('e ela aparece como marca acima do campo',
+    (await marcas()).includes(n1), JSON.stringify(await marcas()));
+
+ await p.evaluate(nome => {
+   const t = [...document.querySelectorAll('[data-escolha="nomeadas"] .tok')]
+     .find(x => x.innerText.includes(nome));
+   const x = t && t.querySelector('.x');
+   if(x) x.click();
+ }, n1);
+ await p.waitForTimeout(900);
+ lista = await opcoesAbertas();
+ ok('tocando no × da marca, ela volta para a lista',
+    lista.ops.length === 3 && lista.ops.includes(n1), JSON.stringify(lista.ops));
+
+ /* Com todas escolhidas, "Nada encontrado" seria mentira: elas existem, e estão todas
+    acima, como marcas. */
+ await nomear(a1.id); await nomear(a2.id); await nomear(a3.id);
+ lista = await opcoesAbertas();
+ ok('com todas nomeadas, a lista explica em vez de dizer "Nada encontrado"',
+    lista.ops.length === 0 && /já estão nomeadas/i.test(lista.vazio || ''),
+    JSON.stringify(lista));
+ await nomear(a3.id);
+ ok('e a citada volta sozinha quando se desfaz só ela',
+    (await opcoesAbertas()).ops.length === 1);
+ /* --- fim do bloco da lista --------------------------------------------------
+
+    Estado ao sair daqui: a1 e a2 nomeadas, a citada não — que é exatamente o que as
+    asserções seguintes esperavam do `nomear(a1); nomear(a2)` que havia nesta linha. */
  t = await p.locator('.ficha').innerText();
  ok('as duas nomeadas aparecem com nome na tabela',
     t.includes(n1) && t.includes(n2), t.slice(0, 400));
@@ -183,7 +246,8 @@ const sobre = n => n.split(' ').slice(-1)[0];
     /criança [ABC]/i.test(t) && (t.match(/criança [ABC]/gi) || []).length >= 1, t.slice(0, 400));
 
  /* A citada só na narrativa também está no controle: é um nome de criança no papel, e
-    esconder ou nomear é a mesma decisão. */
+    esconder ou nomear é a mesma decisão. Com as duas envolvidas já nomeadas, ela é a
+    única que resta na lista — e vem dizendo de onde saiu. */
  const opcoesDeNome = await p.evaluate(async () => {
    app.abrirLista('nomeadas');
    await new Promise(r => setTimeout(r, 300));
@@ -192,8 +256,8 @@ const sobre = n => n.split(' ').slice(-1)[0];
    return ops;
  });
  await p.waitForTimeout(400);
- ok('o controle oferece as três: duas envolvidas e a citada',
-    opcoesDeNome.length === 3 && opcoesDeNome.some(x => /citada na narrativa/i.test(x)),
+ ok('resta a citada na narrativa, e ela diz que é citada',
+    opcoesDeNome.length === 1 && /citada na narrativa/i.test(opcoesDeNome[0] || ''),
     JSON.stringify(opcoesDeNome));
 
  /* Volta ao estado de antes, para o resto da suíte seguir do mesmo ponto. */

@@ -85,10 +85,29 @@ function chips(cfg){
 
 /* ---------------------------------------------------------------- campo com lista */
 function opcoesHTML(cfg, q){
-  const lista = filtra(normaliza(cfg.opcoes), q);
   const sel = selecionados(cfg);
-  if(!lista.length)
-    return `<p class="cl-vazio">${esc(cfg.vazio || 'Nada encontrado.')}</p>`;
+  /* `escondeEscolhidas`: quem já foi escolhida sai da lista, porque ela já está à
+     vista como marca acima do campo, e tirá-la de lá é no × da própria marca. Sem
+     isso a lista mostra a mesma criança duas vezes — uma como opção, outra como
+     escolhida — e tocar na opção a desmarca, que é o contrário do que o toque
+     sugere.
+
+     Não vale para toda lista múltipla: onde escolher e desescolher na mesma lista é o
+     gesto esperado, a opção continua lá. Quem pede é quem monta o campo. */
+  const todas = normaliza(cfg.opcoes);
+  const disponiveis = cfg.escondeEscolhidas
+    ? todas.filter(o => !sel.includes(o.valor))
+    : todas;
+  const lista = filtra(disponiveis, q);
+  if(!lista.length){
+    /* Com tudo escolhido e sem busca, "Nada encontrado" seria enganoso: há opções, e
+       elas estão todas acima, como marcas. */
+    const tudoEscolhido = cfg.escondeEscolhidas && !q
+      && todas.length > 0 && disponiveis.length === 0;
+    return `<p class="cl-vazio">${esc(tudoEscolhido
+      ? (cfg.vazioTudoEscolhido || 'Todas já foram escolhidas.')
+      : (cfg.vazio || 'Nada encontrado.'))}</p>`;
+  }
   return lista.map(o => {
     const on = sel.includes(o.valor);
     return `<button type="button" class="cl-op" role="option" aria-selected="${on}"

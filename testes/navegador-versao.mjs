@@ -38,29 +38,60 @@ const limparMarcas = p => p.evaluate(() => {
 
  await p.goto(BASE); await p.waitForTimeout(1500);
 
- console.log('\n=== O número da versão aparece antes de entrar ===');
- /* "Publicada em 26/11 às 15:45" obrigava a comparar duas datas de cabeça. Um número
-    se diz por telefone, e é o que se pede a quem relata um problema. */
- const textoEntrada = await p.locator('#view').innerText();
- ok(`a primeira tela, antes de entrar, mostra v${VERSAO}`,
-    textoEntrada.includes('v' + VERSAO), textoEntrada.slice(0, 200));
- ok('e não mostra a data crua no lugar do número',
-    !/Vers[ãa]o publicada em/i.test(textoEntrada), textoEntrada.slice(0, 200));
-
  await p.fill('#g-nome', 'Tallita Lima'); await p.fill('#g-senha', 'Gestora2026');
  await p.fill('#g-senha2', 'Gestora2026'); await p.fill('#g-codigo', '424242');
  await p.click('button[type=submit]'); await p.waitForTimeout(2000);
  await p.click('text=Agora não'); await p.waitForTimeout(1200);
 
- console.log('\n=== E também em "Como funciona" ===');
+ console.log('\n=== O número da versão, na entrada e na ajuda ===');
+ /* "Publicada em 26/11 às 15:45" obrigava a comparar duas datas de cabeça. Um número
+    se diz por telefone, e é o que se pede a quem relata um problema.
+
+    Na ajuda a data vem junto, porque ali há espaço para a pergunta seguinte — "de
+    quando é esta?" —, mas sem o rótulo "publicada em", que só ocupava linha. */
  await p.evaluate(() => app.ir('ajuda')); await p.waitForTimeout(900);
  const textoAjuda = await p.locator('#view').innerText();
  ok(`a ajuda mostra v${VERSAO}`, textoAjuda.includes('v' + VERSAO), textoAjuda.slice(-200));
- ok('com a data de publicação ao lado, não no lugar',
-    /v[\d.]+\s*·\s*publicada em/i.test(textoAjuda), textoAjuda.slice(-200));
+ ok('com a data ao lado, separada por ponto medial',
+    new RegExp('v' + VERSAO.replace(/\./g, '\\.') + '\\s*·\\s*\\d{2}/\\d{2}/\\d{4}').test(textoAjuda),
+    textoAjuda.slice(-200));
+ ok('e sem o rótulo "publicada em"',
+    !/publicada em/i.test(textoAjuda), textoAjuda.slice(-200));
+ /* Depois do rodapé de confidencialidade, que é o último dado da página. */
+ ok('abaixo da linha de confidencialidade',
+    textoAjuda.lastIndexOf('v' + VERSAO) > textoAjuda.toLowerCase().lastIndexOf('confidencial'),
+    textoAjuda.slice(-200));
  await p.evaluate(() => app.ir('home')); await p.waitForTimeout(700);
 
+ /* A tela de entrada de verdade: numa base vazia a primeira tela é a de configuração,
+    e o número sai na entrada, que é o que foi pedido. Com a escola já configurada,
+    sair da conta mostra a entrada. */
+ await p.evaluate(() => app.sair()); await p.waitForTimeout(1300);
+ const textoEntrada = await p.locator('#view').innerText();
+ ok(`a tela de entrada mostra v${VERSAO}`,
+    textoEntrada.includes('v' + VERSAO), textoEntrada.slice(-200));
+ ok('abaixo da linha de confidencialidade, e não sob o logo',
+    textoEntrada.lastIndexOf('v' + VERSAO) > textoEntrada.toLowerCase().lastIndexOf('confidencial'),
+    textoEntrada.slice(-200));
+ ok('sem data na entrada: ali o número basta',
+    !/\d{2}\/\d{2}\/\d{4}/.test(textoEntrada.slice(textoEntrada.lastIndexOf('v' + VERSAO))),
+    textoEntrada.slice(-120));
+
+ /* Volta a entrar, que é o estado de que o resto da suíte parte. */
+ await p.evaluate(() => app.ir('entrar')); await p.waitForTimeout(900);
+ await p.fill('#f-login', 'tallita.lima'); await p.fill('#f-senha', 'Gestora2026');
+ await p.click('button[type=submit]'); await p.waitForTimeout(2600);
+ /* Entrar de novo oferece a biometria de novo, e essa tela não tem barra superior —
+    o que deixaria vazias as medidas de posição da faixa, mais abaixo. */
+ const perguntaBiometria = await p.locator('text=Agora não').count();
+ if(perguntaBiometria){ await p.click('text=Agora não'); await p.waitForTimeout(1200); }
+
  console.log('\n=== Código em dia: nada aparece ===');
+ /* O resto da suíte mede a faixa em relação à barra superior; sem sessão não há barra,
+    e a comparação passaria sem provar nada. Esta asserção impede isso. */
+ ok('estamos dentro do app, com a barra superior desenhada',
+    (await p.evaluate(() => document.getElementById('chrome').getBoundingClientRect().height)) > 0,
+    'tela: ' + await p.evaluate(() => document.getElementById('view').dataset.tela));
  ok('entrou sem faixa de aviso', (await p.locator(FAIXA).count()) === 0);
  const servido = await p.evaluate(async () =>
    (await (await fetch('assets/versao.json', { cache:'no-store' })).json()).commit);
@@ -107,6 +138,8 @@ const limparMarcas = p => p.evaluate(() => {
  });
  console.log('  (faixa: ' + JSON.stringify(caixa) + ')');
  ok('fica no alto', !!caixa && caixa.topo > 0 && caixa.topo < 140, JSON.stringify(caixa));
+ ok('e a barra existe, senão a comparação abaixo não prova nada',
+    !!caixa && caixa.fimDaBarra > 0, JSON.stringify(caixa));
  /* No alto, mas não POR CIMA da barra: ali ela cobriria o nome de quem está logado
     por trinta segundos, o que parece defeito. */
  ok('e logo abaixo da barra superior, sem cobri-la',

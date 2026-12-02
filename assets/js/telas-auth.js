@@ -23,12 +23,18 @@ const val = id => (document.getElementById(id) || {}).value || '';
    o aparelho estava atrasado. Um número se diz por telefone e se compara de relance —
    e é o que se pede a quem relata um problema.
 
-   Fica no cabeçalho de TODA tela de antes do login — entrada, login, cadastro,
-   configuração, recuperação —, porque quem abre o app e vê algo estranho está numa
-   delas, não enterrado na ajuda. */
-const versaoTexto = () => S.versao && S.versao.versao ? 'v' + S.versao.versao : '';
-const linhaVersao = () => versaoTexto()
-  ? `<p class="fs11 muted center" style="margin:0">${esc(versaoTexto())}</p>` : '';
+   Fica abaixo da linha de confidencialidade, no pé da tela: é o último dado da página,
+   e é onde se procura um número de versão. Na ajuda vai com a data ao lado, porque ali
+   há espaço para a pergunta seguinte — "de quando é esta?".
+
+   `comData` existe para a ajuda; na entrada o número sozinho basta. */
+const versaoTexto = (comData = false) => {
+  if(!S.versao || !S.versao.versao) return '';
+  const n = 'v' + S.versao.versao;
+  return comData && S.versao.publicado ? `${n} · ${soData(S.versao.publicado)}` : n;
+};
+const linhaVersao = (comData = false) => versaoTexto(comData)
+  ? `<p class="fs11 muted center" style="margin:6px 0 0">${esc(versaoTexto(comData))}</p>` : '';
 const marca = () => S.escola.logo
   ? `<div class="logoplate"><img src="${esc(S.escola.logo)}" alt="${esc(S.escola.nome || 'Logo')}" width="134"></div>`
   : `<div style="display:grid;place-items:center">${SEAL.replace('class="seal"','class="seal" style="width:92px;height:92px"')}</div>`;
@@ -37,7 +43,6 @@ const cabecalhoMarca = () => `
   <div class="stack s8">
     ${marca()}
     <p class="loginsub">${esc(S.escola.subtitulo || 'Registro interno de ocorrência')}</p>
-    ${linhaVersao()}
   </div>`;
 
 /* As turmas são criadas pela gestão. Aqui mostramos só as que existem de verdade —
@@ -60,6 +65,7 @@ registrarTela('entrada', () => `
         <button class="btn ghost" onclick="app.irCriar()">Criar conta</button>
       </div>
       ${rodape()}
+      ${linhaVersao()}
     </div>
   </div>`);
 
@@ -618,7 +624,6 @@ registrarTela('ajuda', () => `
         <dt>Senha</dt><dd>Esqueceu? Use o código de recuperação do seu perfil. Sem ele, a gestão redefine.</dd>
       </dl>
     </div>
-    ${versaoTexto() ? `<p class="fs11 muted center" style="margin:0">
-      ${esc(versaoTexto())} · publicada em ${esc(soData(S.versao.publicado))}</p>` : ''}
     ${rodape()}
+    ${linhaVersao(true)}
   </div>`);
