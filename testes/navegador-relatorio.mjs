@@ -223,13 +223,19 @@ const sobre = n => n.split(' ').slice(-1)[0];
    app.abrirLista('nomeadas');
    await new Promise(x => setTimeout(x, 350));
    const esc = document.querySelector('#ops-nomeadas .cl-op[aria-selected="true"]');
-   if(!esc) return { achou:false };
+   const outra = document.querySelector('#ops-nomeadas .cl-op:not([aria-selected="true"])');
+   if(!esc || !outra) return { achou:false };
    const mk = esc.querySelector('.mk');
+   const nome = e => getComputedStyle(e.querySelector('.cl-nome'));
    const r = {
      achou: true,
      fundoDaLinha: getComputedStyle(esc).backgroundColor,
      fundoDaMarca: getComputedStyle(mk).backgroundColor,
-     check: getComputedStyle(mk, '::after').content
+     check: getComputedStyle(mk, '::after').content,
+     /* O nome não pode ganhar ênfase: o estado é dito pelo fundo e pelo checkbox. */
+     pesoEscolhida: nome(esc).fontWeight, pesoOutra: nome(outra).fontWeight,
+     corpoEscolhida: nome(esc).fontSize, corpoOutra: nome(outra).fontSize,
+     corEscolhida: nome(esc).color, corOutra: nome(outra).color
    };
    app.fecharLista();
    return r;
@@ -239,6 +245,14 @@ const sobre = n => n.split(' ').slice(-1)[0];
  ok('e a marca de escolhida APARECE na linha, não só no atributo',
     pintura.achou && !transparente(pintura.fundoDaLinha)
     && !transparente(pintura.fundoDaMarca) && /✓|2713/.test(pintura.check),
+    JSON.stringify(pintura));
+ /* O nome engrossava e trocava de cor junto. Negrito no mesmo corpo lê como corpo
+    maior, e a linha parecia de outro tamanho — a ênfase disputava com os dois sinais
+    que realmente dizem "escolhida". */
+ ok('e o nome da escolhida não ganha peso nem corpo nem cor',
+    pintura.pesoEscolhida === pintura.pesoOutra
+    && pintura.corpoEscolhida === pintura.corpoOutra
+    && pintura.corEscolhida === pintura.corOutra,
     JSON.stringify(pintura));
  ok('aparecendo também como marca acima do campo',
     (await marcas()).includes(n1), JSON.stringify(await marcas()));
