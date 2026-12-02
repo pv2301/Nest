@@ -1,6 +1,6 @@
 {
   "name": "registro-ocorrencias",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Registro interno de ocorrencias da equipe pedagogica.",
   "type": "commonjs",
@@ -8,6 +8,7 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@simplewebauthn/server": "^13.3.3",
     "@vercel/blob": "0.27.3",
     "bcryptjs": "2.4.3",
     "pg": "8.13.1"

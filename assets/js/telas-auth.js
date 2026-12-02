@@ -7,12 +7,13 @@ import { Store } from './store.js';
 import {
   esc, RINGBG, SEAL, ocupado, ICON, svgIc,
   validaLogin, validaSenha, requisitosSenha, normalizaLogin, sugereLogin, senhaTemporaria,
-  criptoDisponivel, soData
+  criptoDisponivel, soData, iniciais
 } from './util.js';
 import { tituloNome } from './nomes.mjs';
 import { RETENCAO_FOTO_DIAS } from './regras.mjs';
 import { PAPEIS_CONTA, FUNCOES } from './vocabulario.js';
 import { escolha } from './escolha.js';
+import * as Bio from './biometria.js';
 import { CONFIG } from '../../config.js';
 
 const val = id => (document.getElementById(id) || {}).value || '';
@@ -23,12 +24,18 @@ const val = id => (document.getElementById(id) || {}).value || '';
    o aparelho estava atrasado. Um número se diz por telefone e se compara de relance —
    e é o que se pede a quem relata um problema.
 
-   Fica no cabeçalho de TODA tela de antes do login — entrada, login, cadastro,
-   configuração, recuperação —, porque quem abre o app e vê algo estranho está numa
-   delas, não enterrado na ajuda. */
-const versaoTexto = () => S.versao && S.versao.versao ? 'v' + S.versao.versao : '';
-const linhaVersao = () => versaoTexto()
-  ? `<p class="fs11 muted center" style="margin:0">${esc(versaoTexto())}</p>` : '';
+   Fica abaixo da linha de confidencialidade, no pé da tela: é o último dado da página,
+   e é onde se procura um número de versão. Na ajuda vai com a data ao lado, porque ali
+   há espaço para a pergunta seguinte — "de quando é esta?".
+
+   `comData` existe para a ajuda; na entrada o número sozinho basta. */
+const versaoTexto = (comData = false) => {
+  if(!S.versao || !S.versao.versao) return '';
+  const n = 'v' + S.versao.versao;
+  return comData && S.versao.publicado ? `${n} · ${soData(S.versao.publicado)}` : n;
+};
+const linhaVersao = (comData = false) => versaoTexto(comData)
+  ? `<p class="fs11 muted center" style="margin:6px 0 0">${esc(versaoTexto(comData))}</p>` : '';
 const marca = () => S.escola.logo
   ? `<div class="logoplate"><img src="${esc(S.escola.logo)}" alt="${esc(S.escola.nome || 'Logo')}" width="134"></div>`
   : `<div style="display:grid;place-items:center">${SEAL.replace('class="seal"','class="seal" style="width:92px;height:92px"')}</div>`;
@@ -37,7 +44,6 @@ const cabecalhoMarca = () => `
   <div class="stack s8">
     ${marca()}
     <p class="loginsub">${esc(S.escola.subtitulo || 'Registro interno de ocorrência')}</p>
-    ${linhaVersao()}
   </div>`;
 
 /* As turmas são criadas pela gestão. Aqui mostramos só as que existem de verdade —
@@ -56,10 +62,21 @@ registrarTela('entrada', () => `
       ${cabecalhoMarca()}
       ${erroBloco()}
       <div class="card lift stack s8">
-        <button class="btn" onclick="app.ir('entrar')">Entrar</button>
+        <!-- Com biometria cadastrada neste aparelho, entrar não pede login nem senha:
+             a chave é descobrível, então é o aparelho que diz de quem ela é. É o que
+             vale quando os 30 dias do cookie de sessão vencem — antes disso o portão
+             da abertura já resolve, e nem se passa por aqui. -->
+        ${Store.bioAqui() ? `
+        <button class="btn" ${S.ocupado ? 'disabled' : ''} onclick="app.entrarComBio()">
+          ${S.ocupado ? ocupado('Esperando o aparelho…')
+            : svgIc(ICON.digital).replace('<svg','<svg width="18" height="18" style="vertical-align:-3px;margin-right:6px"')
+              + 'Entrar com a biometria'}</button>
+        <button class="btn ghost" onclick="app.ir('entrar')">Entrar com senha</button>`
+        : `<button class="btn" onclick="app.ir('entrar')">Entrar</button>`}
         <button class="btn ghost" onclick="app.irCriar()">Criar conta</button>
       </div>
       ${rodape()}
+      ${linhaVersao()}
     </div>
   </div>`);
 
@@ -109,7 +126,9 @@ app.submeterEntrar = async ev => {
   try {
     const conta = await Store.entrar(login, senha);
     S.ocupado = false;
-    if(!Store.aparelhoLembrado()){ S.contaPendenteBio = conta; return ir('biometria'); }
+    /* A oferta aparece uma vez por aparelho. Quem já cadastrou a biometria, ou já
+       respondeu que agora não, entra direto. */
+    if(!Store.aparelhoLembrado() && !Store.bioAqui()) return pedirBiometria(conta);
     await autenticar(conta);
   } catch(err){
     S.ocupado = false;
@@ -232,32 +251,119 @@ registrarTela('criado', () => `
     </div>
   </div>`);
 
-/* ---------------------------------------------------------------- biometria */
-registrarTela('biometria', () => `
+/* ---------------------------------------------------------------- desbloqueio rápido
+   Oferecido uma vez, depois do primeiro login neste aparelho.
+
+   Duas forças, e quem decide qual é o aparelho, não nós: onde há biometria (ou código
+   de desbloqueio), o desbloqueio rápido É a biometria, e o cadastro cria aqui a chave
+   do WebAuthn; onde não há — um computador de mesa sem leitor —, resta o toque, que
+   não prova quem é mas é o ato deliberado que impede o app de abrir sozinho.
+
+   `S.bioPossivel` é respondido antes de desenhar, em `pedirBiometria`: perguntar ao
+   aparelho é assíncrono e a tela não pode ficar esperando no meio do desenho. Não
+   confundir com `Store.bioAqui()`, que é outra coisa — este aparelho PODE fazer
+   biometria, aquele diz que ele JÁ TEM uma chave cadastrada. */
+registrarTela('biometria', () => {
+  const comBio = !!S.bioPossivel;
+  return `
   <div class="loginwrap">
     <div class="stack s18">
       <div class="stack s8 center">
-        <div style="width:68px;height:68px;border-radius:50%;background:var(--accent-soft);display:grid;place-items:center;color:var(--accent-text);margin:0 auto">
-          ${svgIc(ICON.digital).replace('<svg','<svg width="34" height="34"')}
+        <div style="${comBio
+          ? 'width:68px;height:68px;border-radius:50%;background:var(--accent-soft);display:grid;place-items:center;color:var(--accent-text);margin:0 auto'
+          : 'display:grid;place-items:center'}">
+          ${comBio
+            ? svgIc(ICON.digital).replace('<svg','<svg width="34" height="34"')
+            : SEAL.replace('class="seal"','class="seal" style="width:62px;height:62px"')}
         </div>
         <h1 style="font-size:19px">Desbloqueio rápido</h1>
-        <p class="fs12 muted" style="margin:0 10px">Entrar sem digitar a senha neste aparelho.</p>
+        <p class="fs12 muted" style="margin:0 10px">${comBio
+          ? `Ao abrir o app neste aparelho, entrar com a sua biometria em vez de
+             digitar a senha.`
+          : `Ao abrir o app neste aparelho, entrar com um toque em vez de digitar a
+             senha.`}</p>
       </div>
+      ${erroBloco()}
       <div class="card lift stack s8">
-        <button class="btn" onclick="app.ativarBiometria(true)">Ativar neste aparelho</button>
-        <button class="btn ghost" onclick="app.ativarBiometria(false)">Agora não</button>
+        <button class="btn" ${S.ocupado ? 'disabled' : ''} onclick="app.ativarBiometria(true)">
+          ${S.ocupado ? ocupado('Cadastrando…')
+            : (comBio ? 'Usar a biometria deste aparelho' : 'Ativar neste aparelho')}</button>
+        <button class="btn ghost" ${S.ocupado ? 'disabled' : ''}
+          onclick="app.ativarBiometria(false)">Agora não</button>
       </div>
+      ${comBio ? `<p class="fs11 muted center" style="margin:0 14px">O aparelho pode
+        pedir a biometria ou o código de desbloqueio dele — quem escolhe é o sistema, e
+        a sua digital não sai daqui. A sua senha continua funcionando.</p>` : ''}
       ${rodape()}
     </div>
-  </div>`);
+  </div>`;
+});
+
+/** Mostra a oferta, já sabendo se este aparelho tem biometria para oferecer. */
+async function pedirBiometria(conta){
+  S.contaPendenteBio = conta;
+  S.bioPossivel = false;
+  S.bioPreCadastro = null;
+  ir('biometria');
+  /* Sem travar a tela: ela nasce com o texto do toque e, se houver biometria, se
+     redesenha num piscar com o texto certo. */
+  try { S.bioPossivel = await Bio.disponivel(); } catch { S.bioPossivel = false; }
+  /* E o desafio do cadastro já fica pronto, pelo mesmo motivo do portão: no iPhone a
+     chamada ao aparelho não pode ter uma ida à rede na frente. */
+  if(S.bioPossivel){
+    try { S.bioPreCadastro = await Bio.opcoesCadastro(); } catch { S.bioPreCadastro = null; }
+  }
+  if(S.tela === 'biometria') render();
+}
 
 app.ativarBiometria = async ativar => {
   const conta = S.contaPendenteBio;
+  if(!ativar){
+    S.contaPendenteBio = null;
+    /* Recusar não grava nada, então a oferta reaparece no próximo login — como já
+       era antes desta mudança. É um empurrão para configurar, não um defeito; se
+       incomodar, é guardar a recusa numa chave própria. Sem a marca de aparelho
+       conhecido, o portão passa a pedir a senha, que é o que a recusa significa. */
+    return conta ? autenticar(conta) : ir('entrada');
+  }
+  if(!conta) return ir('entrada');
+
+  if(S.bioPossivel){
+    S.ocupado = true; S.formErro = null; render();
+    const pre = S.bioPreCadastro;
+    S.bioPreCadastro = null;
+    try {
+      const { id } = pre
+        ? await Bio.cadastrarCom(pre, nomeDoAparelho())
+        : await Bio.cadastrar(nomeDoAparelho());
+      Store.marcarBio(conta.login, id);
+      Store.lembrarAparelho(conta.login);
+    } catch(e){
+      S.ocupado = false;
+      /* Cancelar no sistema não é erro: a tela volta como estava, sem recriminação. */
+      if(!Bio.desistiu(e)) S.formErro = e.message || 'Não consegui cadastrar a biometria.';
+      return render();
+    }
+    S.ocupado = false;
+  } else {
+    Store.lembrarAparelho(conta.login);
+  }
   S.contaPendenteBio = null;
-  if(ativar && conta) Store.lembrarAparelho(conta.login);
-  if(conta) await autenticar(conta);
-  else ir('entrada');
+  await autenticar(conta);
 };
+
+/* Um nome para a pessoa reconhecer o aparelho na lista do perfil. Sai do que o
+   navegador conta de si, que é pouco e grosso — e é o bastante para distinguir "o
+   celular" do "computador da sala". */
+function nomeDoAparelho(){
+  const ua = navigator.userAgent || '';
+  if(/iPhone/i.test(ua)) return 'iPhone';
+  if(/iPad/i.test(ua)) return 'iPad';
+  if(/Android/i.test(ua)) return 'Android';
+  if(/Macintosh/i.test(ua)) return 'Mac';
+  if(/Windows/i.test(ua)) return 'Windows';
+  return 'Este aparelho';
+}
 
 /* ---------------------------------------------------------------- configuração inicial */
 registrarTela('configurar', () => `
@@ -323,8 +429,10 @@ app.submeterConfig = async ev => {
     await Store.configurarPrimeiraGestao({ nome, login, senha, codigo });
     S.ocupado = false; S.precisaConfigurar = false;
     const conta = await Store.entrar(login, senha);
-    S.contaPendenteBio = conta;
-    ir('biometria');
+    /* Pelo mesmo caminho do login, e não com um `ir` solto: é `pedirBiometria` que
+       pergunta ao aparelho se há biometria para oferecer, e sem ele esta tela
+       ofereceria sempre o toque, mesmo num celular. */
+    await pedirBiometria(conta);
   } catch(err){
     erro(err.message || 'Não consegui criar a conta de gestão.');
   }
@@ -383,6 +491,7 @@ app.submeterTroca = async ev => {
    conta. Sair fica separado do resto, porque é a única ação sem volta. */
 registrarTela('conta', () => {
   const c = S.conta, lembrado = Store.aparelhoLembrado(), tema = Store.tema();
+  const bio = Store.bioAqui();
   /* O nome da função, não o seu id: a tela mostrava "painel" onde a Gestão escreve
      "Painel de estatísticas". */
   const funcoes = (c.funcoes || [])
@@ -411,14 +520,51 @@ registrarTela('conta', () => {
 
     <div class="stack s8">
       <p class="sec-label" style="margin:0">Este aparelho</p>
+      <!-- Biometria primeiro, porque é a mais forte das duas: é a única que prova
+           algo sobre quem está ali. O interruptor do toque fica abaixo, e cadastrar a
+           biometria liga os dois — o toque é o que resta onde a biometria falha. -->
+      <button class="switch" aria-pressed="${!!bio}" ${S.ocupado ? 'disabled' : ''}
+        onclick="app.${bio ? 'descadastrarBio' : 'cadastrarBioAqui'}()">
+        <span class="grow">
+          <span style="display:block;font-size:13px;font-weight:600">Biometria deste aparelho</span>
+          <span class="fs11 muted">${bio
+            ? 'Entrar com o seu rosto, a sua digital ou o código deste aparelho'
+            : 'Usar o rosto, a digital ou o código deste aparelho para entrar'}</span>
+        </span>
+        <span class="track"></span>
+      </button>
+      ${S.bioErro ? `<div class="notice alert"><span class="ic">!</span><div>${esc(S.bioErro)}</div></div>` : ''}
+      <!-- O que a norma não deixa prometer: não se consegue pedir SÓ a biometria na
+           web, e num aparelho compartilhado quem passa é quem está cadastrado nele. -->
+      <p class="fs11 muted" style="margin:0 2px">O aparelho pode pedir a biometria ou o
+        código de desbloqueio dele — quem escolhe é o sistema. Num aparelho usado por
+        várias pessoas, vale a biometria de quem estiver cadastrado nele.</p>
+
       <button class="switch" aria-pressed="${!!lembrado}"
         onclick="app.${lembrado ? 'revogarAparelho' : 'lembrarEste'}()">
         <span class="grow">
           <span style="display:block;font-size:13px;font-weight:600">Desbloqueio rápido</span>
-          <span class="fs11 muted">Entrar sem digitar a senha neste aparelho</span>
+          <span class="fs11 muted">Ao abrir o app neste aparelho, entrar com um toque
+            em vez de digitar a senha</span>
         </span>
         <span class="track"></span>
       </button>
+
+      <!-- A lista carrega a pedido: é tela rara, e quem precisa dela sabe por quê —
+           perdeu o celular e quer tirá-lo daqui de outro aparelho. -->
+      ${S.bioLista ? `<div class="card flat stack s8">
+        <p class="sec-label" style="margin:0">Aparelhos com biometria</p>
+        ${S.bioLista.length ? S.bioLista.map(a => `<div class="row">
+          <div class="grow">
+            <p class="fs13" style="margin:0">${esc(a.apelido || 'Aparelho')}
+              ${bio && bio.id === a.id ? '<span class="fs11 muted">· este</span>' : ''}</p>
+            <p class="fs11 muted" style="margin:1px 0 0">cadastrado em ${esc(soData(a.criadaEm))}${
+              a.usadaEm ? ' · usado em ' + esc(soData(a.usadaEm)) : ' · nunca usado'}</p>
+          </div>
+          <button class="btn ghost sm" onclick="app.descadastrarBio('${esc(a.id)}')">Remover</button>
+        </div>`).join('') : '<p class="fs12 muted" style="margin:0">Nenhum aparelho cadastrado.</p>'}
+      </div>` : `<button class="btn ghost sm" style="width:100%"
+        onclick="app.verAparelhosBio()">Ver aparelhos com biometria</button>`}
       ${S.modo === 'api' ? '' : `<div class="notice info">Sem servidor configurado: os
         registros ficam guardados só neste aparelho e ninguém mais os vê.</div>`}
 
@@ -561,39 +707,242 @@ app.tema = v => {
   render();
 };
 
-app.revogarAparelho = () => { Store.esquecerAparelho(); toast('Desbloqueio rápido desativado.'); render(); };
-app.lembrarEste = () => { Store.lembrarAparelho(S.conta.login); toast('Desbloqueio rápido ativado.'); render(); };
+/* Os dois avisos dizem o que muda na PRÓXIMA abertura, que é onde a diferença
+   aparece. Antes o aviso dizia "desativado" e nada era desativado: o app continuava
+   entrando sozinho pelo cookie, com ou sem a marca. */
+/* ---------- biometria, no perfil ---------- */
+app.cadastrarBioAqui = async () => {
+  S.bioErro = null;
+  if(!await Bio.disponivel()){
+    S.bioErro = 'Este aparelho não oferece biometria nem código de desbloqueio ao navegador.';
+    return render();
+  }
+  S.ocupado = true; render();
+  try {
+    const { id } = await Bio.cadastrar(nomeDoAparelho());
+    Store.marcarBio(S.conta.login, id);
+    /* Cadastrar a biometria liga também o toque: é o que resta quando a biometria
+       falha na hora, e deixar o interruptor desligado faria o portão pedir a senha
+       mesmo com a biometria cadastrada. */
+    Store.lembrarAparelho(S.conta.login);
+    S.ocupado = false;
+    if(S.bioLista) S.bioLista = await Store.api('bioCredenciais');
+    toast('Biometria cadastrada neste aparelho.');
+  } catch(e){
+    S.ocupado = false;
+    if(!Bio.desistiu(e)) S.bioErro = e.message || 'Não consegui cadastrar a biometria.';
+  }
+  render();
+};
 
-/* ---------------------------------------------------------------- desbloqueio ao abrir */
+/* Sem id, descadastra a deste aparelho; com id, a que a lista aponta — é como se tira
+   daqui um celular perdido, de outro aparelho. */
+app.descadastrarBio = async id => {
+  const bio = Store.bioAqui();
+  const alvo = id || (bio && bio.id);
+  S.bioErro = null;
+  if(!alvo){
+    /* Pista local sem id: de uma versão anterior, ou de outra conta. Nada a remover
+       no servidor, mas a pista tem de sair, senão a tela segue mentindo. */
+    Store.esquecerBio();
+    return render();
+  }
+  S.ocupado = true; render();
+  try {
+    await Store.api('bioRemover', { id: alvo });
+    if(bio && bio.id === alvo) Store.esquecerBio();
+    if(S.bioLista) S.bioLista = await Store.api('bioCredenciais');
+    toast('Biometria descadastrada.');
+  } catch(e){
+    S.bioErro = e.message || 'Não consegui descadastrar.';
+  }
+  S.ocupado = false;
+  render();
+};
+
+app.verAparelhosBio = async () => {
+  S.bioErro = null; S.ocupado = true; render();
+  try { S.bioLista = await Store.api('bioCredenciais'); }
+  catch(e){ S.bioErro = e.message || 'Não consegui ler a lista.'; }
+  S.ocupado = false;
+  render();
+};
+
+app.revogarAparelho = () => {
+  Store.esquecerAparelho();
+  toast('Desbloqueio rápido desativado. Na próxima abertura o app vai pedir a sua senha.');
+  render();
+};
+app.lembrarEste = () => {
+  Store.lembrarAparelho(S.conta.login);
+  toast('Desbloqueio rápido ativado. Na próxima abertura, um toque basta.');
+  render();
+};
+
+/* ---------------------------------------------------------------- preparar o toque
+
+   No Safari do iOS a chamada ao WebAuthn tem de sair de dentro da ativação do toque, e
+   buscar o desafio na rede antes a gasta: numa rede lenta o iPhone recusa, com o mesmo
+   erro de quando a pessoa cancela — falharia calado, e só no iPhone. Então a tela pede
+   o desafio ao aparecer, e o toque já o encontra pronto.
+
+   Chamado no arranque, nas duas telas que oferecem biometria. Falhar aqui não aparece
+   em tela nenhuma: sem o desafio pronto, `entrarComBio` busca na hora, que funciona no
+   Android e no computador. */
+export async function prepararEntradaBio(){
+  const bio = Store.bioAqui();
+  if(!bio || S.bioPreEntrada || S.modo !== 'api') return;
+  try { S.bioPreEntrada = await Bio.opcoesEntrada(bio.id); }
+  catch { S.bioPreEntrada = null; }
+}
+
+/* ---------------------------------------------------------------- o portão ao abrir
+   Esta tela existia e nunca era alcançada: o app entrava sozinho a partir do cookie
+   de sessão, e ela ficou escrita sem ninguém navegar para ela. Agora ela é o portão
+   de toda abertura em que há sessão de pé.
+
+   Três modos, do mais forte ao mais fraco:
+
+   - biometria cadastrada neste aparelho: o sistema pede o rosto, o dedo ou o código
+     de desbloqueio dele. É o único dos três que prova algo sobre QUEM está ali.
+   - desbloqueio rápido sem biometria (um computador sem leitor): um toque. Não prova
+     quem é — o cookie já provou —, mas é o ato deliberado que impede o app de estar
+     aberto sozinho num aparelho na mesa.
+   - desbloqueio rápido desligado: pede a senha. É o que a etiqueta do interruptor
+     promete, lida ao contrário.
+
+   Em nenhum dos três se volta ao login do zero: a sessão sabe quem é, e repetir o
+   login seria pedir duas vezes o que já se sabe. A senha continua à mão em qualquer
+   caso — biometria que falha, dedo machucado, aparelho emprestado. */
 registrarTela('desbloquear', () => {
-  const l = Store.aparelhoLembrado();
+  const c = S.contaGuardada || {};
+  const comBio = !!Store.bioAqui();
+  const rapido = !!Store.aparelhoLembrado();
   return `
   <div class="loginwrap">
     <div class="ringbg">${RINGBG}</div>
     <div class="stack s18" style="position:relative">
       ${cabecalhoMarca()}
-      <div class="card lift stack s8 center">
-        <div style="width:62px;height:62px;border-radius:50%;background:var(--accent-soft);display:grid;place-items:center;color:var(--accent-text);margin:0 auto">
-          ${svgIc(ICON.digital).replace('<svg','<svg width="31" height="31"')}
+      ${erroBloco()}
+      <div class="card lift stack s8">
+        <div class="row">
+          <div class="avatar">${esc(c.ini || iniciais(c.nome || c.login || '?'))}</div>
+          <div class="grow">
+            <p class="fs13" style="margin:0;font-weight:600">${esc(c.nome || c.login || '')}</p>
+            <p class="fs11 muted" style="margin:1px 0 0">${esc(c.login || '')}</p>
+          </div>
         </div>
-        <p class="fs13" style="margin:0">Entrar como <b>${esc(l ? l.login : '')}</b></p>
-        <button class="btn" onclick="app.desbloquear()">Desbloquear</button>
-        <button class="btn ghost sm" style="width:100%" onclick="app.usarOutra()">Entrar com outra conta</button>
+        ${comBio && !S.pedirSenhaNoPortao ? `
+        <button class="btn" ${S.ocupado ? 'disabled' : ''} onclick="app.entrarComBio()">
+          ${S.ocupado ? ocupado('Esperando o aparelho…')
+            : svgIc(ICON.digital).replace('<svg','<svg width="18" height="18" style="vertical-align:-3px;margin-right:6px"')
+              + 'Entrar com a biometria'}</button>
+        <button class="btn ghost sm" type="button" style="width:100%"
+          onclick="app.senhaNoPortao()">Usar a minha senha</button>`
+        : rapido && !S.pedirSenhaNoPortao ? `
+        <button class="btn" ${S.ocupado ? 'disabled' : ''} onclick="app.desbloquear()">
+          ${S.ocupado ? ocupado('Entrando…') : 'Desbloquear'}</button>` : `
+        <form class="stack s8" onsubmit="app.desbloquearComSenha(event)">
+          <div class="field">
+            <label for="d-senha">Senha</label>
+            <input class="input" id="d-senha" type="password" autocomplete="current-password">
+          </div>
+          <button class="btn" type="submit" ${S.ocupado ? 'disabled' : ''}>
+            ${S.ocupado ? ocupado('Entrando…') : 'Entrar'}</button>
+        </form>`}
+        <button class="btn ghost sm" type="button" style="width:100%"
+          onclick="app.usarOutra()">Entrar com outra conta</button>
       </div>
       ${rodape()}
+      ${linhaVersao()}
     </div>
   </div>`;
 });
 
 app.desbloquear = async () => {
+  S.ocupado = true; S.formErro = null; render();
   const conta = await Store.retomarSessao();
+  S.ocupado = false;
   if(conta) return autenticar(conta);
+  /* A sessão caiu entre abrir a tela e tocar no botão: não há o que destrancar. */
   Store.esquecerAparelho();
+  S.contaGuardada = null;
   S.formErro = 'A sessão deste aparelho expirou. Entre com a sua senha.';
   ir('entrar');
 };
 
-app.usarOutra = () => { Store.esquecerAparelho(); Store.sair(); ir('entrada', { guardar:false }); };
+/* Com o desbloqueio rápido desligado, a senha é o que abre o portão. Conferi-la é
+   entrar de novo: o servidor devolve a conta e abre sessão nova, e o caminho é o
+   mesmo do login — nada aqui decide sozinho se a senha está certa. */
+app.desbloquearComSenha = async ev => {
+  ev.preventDefault();
+  const senha = val('d-senha');
+  const login = (S.contaGuardada || {}).login;
+  if(!senha) return erro('Informe a senha.');
+  if(!login){ S.formErro = null; return ir('entrar'); }
+  S.ocupado = true; S.formErro = null; render();
+  try {
+    const conta = await Store.entrar(login, senha);
+    S.ocupado = false;
+    await autenticar(conta);
+  } catch(err){
+    S.ocupado = false;
+    erro(err.message || 'Não consegui entrar.');
+  }
+};
+
+/* A senha, a pedido, em cima de qualquer um dos outros dois modos: é a saída para
+   biometria que não funciona na hora — dedo molhado, rosto no escuro, leitor com
+   defeito — sem obrigar a desligar nada no perfil. */
+app.senhaNoPortao = () => { S.pedirSenhaNoPortao = true; S.formErro = null; render(); };
+
+/* O portão pela biometria. Entrar aqui abre sessão nova, e é por isso que o mesmo
+   caminho serve na tela de entrada, quando não há sessão nenhuma. */
+app.entrarComBio = async () => {
+  S.formErro = null;
+  /* O desafio pronto, se houver, é usado AQUI, sem rede pelo meio: é o que mantém a
+     ativação do toque viva no iPhone. Por isso nem o `render` do estado ocupado vem
+     antes — ele não gasta a ativação, mas a chamada ao aparelho tem de ser a primeira
+     coisa que acontece depois do toque. */
+  const pre = S.bioPreEntrada;
+  S.bioPreEntrada = null;
+  /* `render` é síncrono: não há `await` entre o toque e a chamada ao aparelho, então a
+     ativação continua de pé. Serve para o indicador de trabalho e, principalmente,
+     para desabilitar o botão — um segundo toque abortaria a primeira chamada. */
+  S.ocupado = true; render();
+  try {
+    const conta = pre ? await Bio.entrarCom(pre) : await Bio.entrar();
+    S.pedirSenhaNoPortao = false;
+    S.ocupado = false;
+    return autenticar(conta);
+  } catch(e){
+    S.ocupado = false;
+    if(Bio.desistiu(e)){
+      render();
+      return prepararEntradaBio();
+    }
+    /* A chave sumiu do servidor (descadastrada noutro aparelho, conta recriada): a
+       pista local não vale mais, e insistir na biometria só repetiria o erro. */
+    if(e && (e.codigo === 'bio' || e.codigo === 'inativo')){
+      Store.esquecerBio();
+      S.pedirSenhaNoPortao = true;
+    }
+    S.formErro = (e && e.message) || 'Não consegui entrar com a biometria.';
+    render();
+    /* O desafio foi consumido pela tentativa: repõe, para um segundo toque não
+       precisar de rede. */
+    return prepararEntradaBio().then(() => { if(S.tela === 'desbloquear' || S.tela === 'entrada') render(); });
+  }
+};
+
+app.usarOutra = () => {
+  Store.esquecerAparelho(); Store.sair();
+  S.contaGuardada = null;
+  S.pedirSenhaNoPortao = false;
+  ir('entrada', { guardar:false });
+  /* A entrada também oferece biometria quando há chave aqui. */
+  prepararEntradaBio().then(() => { if(S.tela === 'entrada') render(); });
+};
 
 export { senhaTemporaria };
 
@@ -613,12 +962,20 @@ registrarTela('ajuda', () => `
         <dt>Ciência</dt><dd>O registro segue para a Miss de cada turma envolvida e depois para a gestão.</dd>
         <dt>Rascunho</dt><dd>Salvo sozinho enquanto você preenche.</dd>
         <dt>Fotos</dt><dd>Apagadas em ${RETENCAO_FOTO_DIAS} dias. Visíveis à cadeia de ciência e à gestão; todo acesso fica em log.</dd>
+        <dt>Abrir o app</dt><dd>Ao abrir, o app pede um ato seu antes de mostrar
+          qualquer registro: a biometria do aparelho, se você a cadastrou no seu perfil;
+          um toque, com o desbloqueio rápido ligado; ou a sua senha. Recarregar a página
+          no meio do uso não pede de novo.</dd>
+        <dt>Biometria</dt><dd>É a do próprio aparelho — o rosto, o dedo ou o código de
+          desbloqueio dele. A sua digital não sai do aparelho nem chega ao sistema: fica
+          guardada aqui só uma chave que confere a assinatura. O aparelho decide se pede
+          o dedo ou o código, e num aparelho usado por várias pessoas vale a biometria de
+          quem estiver cadastrado nele. A sua senha nunca deixa de funcionar.</dd>
         <dt>Contas</dt><dd>A gestão aprova cada conta nova e define função e turma.</dd>
         <dt>Relatório</dt><dd>Três versões: sem identificar (padrão), para a família e de uso interno.</dd>
         <dt>Senha</dt><dd>Esqueceu? Use o código de recuperação do seu perfil. Sem ele, a gestão redefine.</dd>
       </dl>
     </div>
-    ${versaoTexto() ? `<p class="fs11 muted center" style="margin:0">
-      ${esc(versaoTexto())} · publicada em ${esc(soData(S.versao.publicado))}</p>` : ''}
     ${rodape()}
+    ${linhaVersao(true)}
   </div>`);

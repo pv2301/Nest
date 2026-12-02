@@ -9,7 +9,7 @@ import { decidirAtualizacao, commitDe, SEGUNDOS_AVISO,
 import { VERSAO, COMMIT, PUBLICADO } from './versao-carimbada.mjs';
 
 /* Os módulos de tela se registram ao serem importados. */
-import './telas-auth.js';
+import { prepararEntradaBio } from './telas-auth.js';
 import './telas-inicio.js';
 import './telas-formulario.js';
 import './telas-detalhe.js';
@@ -203,20 +203,39 @@ async function iniciar(){
 
   if(S.precisaConfigurar){ S.tela = 'configurar'; return render(); }
 
-  /* Sessão já guardada neste aparelho: entra direto. */
-  const lembrado = Store.aparelhoLembrado();
-  if(lembrado){
-    const conta = await Store.retomarSessao();
-    if(conta) return autenticar(conta);
-    Store.esquecerAparelho();
-  } else {
-    const conta = await Store.retomarSessao();
-    if(conta) return autenticar(conta);
+  /* A sessão guardada diz QUEM é, não que já se pode entrar.
+
+     Entrar sozinho era o buraco: bastava abrir o site num aparelho deixado na sala,
+     dentro dos 30 dias do cookie, e os registros das crianças estavam à vista sem
+     pedir nada — e desligar o "Desbloqueio rápido" no perfil não mudava isso, porque
+     os dois ramos deste trecho faziam exatamente a mesma coisa.
+
+     A marca desta aba é o que impede o portão de virar estorvo: dentro da mesma aba
+     já se passou por ele, inclusive no recarregamento que aplica uma versão nova, e
+     ele não volta a aparecer. Fechar a aba apaga a marca. */
+  const conta = await Store.retomarSessao();
+  if(conta){
+    if(Store.destrancado()) return autenticar(conta);
+    S.contaGuardada = conta;
+    S.tela = 'desbloquear';
+    S.pronto = true;
+    render();
+    /* O desafio da biometria fica pronto antes de alguém tocar no botão: é o que
+       mantém a chamada ao aparelho dentro da ativação do toque, no iPhone. */
+    await prepararEntradaBio();
+    if(S.tela === 'desbloquear') render();
+    return;
   }
+  /* Sem sessão de pé, a marca de aparelho conhecido não tem a que se referir. */
+  if(Store.aparelhoLembrado()) Store.esquecerAparelho();
 
   S.tela = 'entrada';
   S.pronto = true;
   render();
+  /* Sem sessão, a entrada oferece a biometria se houver chave neste aparelho — é o
+     caminho de volta depois de os 30 dias do cookie vencerem. */
+  await prepararEntradaBio();
+  if(S.tela === 'entrada') render();
 }
 
 iniciar();

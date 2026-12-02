@@ -73,6 +73,7 @@ export const ARQUIVOS_DO_APP = [
   'assets/css/app.css',
   'assets/js/app.js',
   'assets/js/atualizacao.mjs',
+  'assets/js/biometria.js',
   'assets/js/citacoes.mjs',
   'assets/js/core.js',
   'assets/js/demonstracao.js',
