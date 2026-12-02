@@ -640,10 +640,16 @@ textarea.input{min-height:96px;resize:vertical;line-height:1.55;font-size:14.5px
 .cl-op .cl-nome{display:block}
 .cl-op .mk{width:24px;height:24px;border-radius:50%;border:2px solid var(--line);flex:none;
   display:grid;place-items:center;font-size:13px;font-weight:800;color:transparent}
-.cl-op[aria-pressed="true"]{background:var(--accent-soft)}
-.cl-op[aria-pressed="true"] .cl-nome{font-weight:600;color:var(--accent-text)}
-.cl-op[aria-pressed="true"] .mk{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-.cl-op[aria-pressed="true"] .mk::after{content:"\2713"}
+/* `aria-selected`, e não `aria-pressed`: a opção tem role="option", e é esse o atributo
+   que a norma manda usar — é o que o `opcoesHTML` sempre escreveu. O CSS pintava
+   `aria-pressed`, atributo que a lista nunca teve (quem o usa são os chips), então a
+   marca de escolhida NUNCA apareceu: fundo transparente, círculo vazio e nenhum ✓. A
+   escolhida ficava idêntica a uma não escolhida, e só a marca acima do campo contava a
+   história. */
+.cl-op[aria-selected="true"]{background:var(--accent-soft)}
+.cl-op[aria-selected="true"] .cl-nome{font-weight:600;color:var(--accent-text)}
+.cl-op[aria-selected="true"] .mk{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.cl-op[aria-selected="true"] .mk::after{content:"\2713"}
 .cl-vazio{font-size:12.5px;color:var(--muted);padding:16px 15px;margin:0}
 /* A saída da lista de escolha múltipla. Sem ela, a lista fica aberta por cima do
    resto do formulário e o campo seguinte não se alcança. */

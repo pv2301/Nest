@@ -188,7 +188,7 @@ const sobre = n => n.split(' ').slice(-1)[0];
      await new Promise(x => setTimeout(x, 350));
      const ops = [...document.querySelectorAll('#ops-nomeadas .cl-op')].map(e => ({
        nome: (e.querySelector('.cl-nome') || e).textContent.trim(),
-       marcada: e.getAttribute('aria-pressed') === 'true'
+       marcada: e.getAttribute('aria-selected') === 'true'
      }));
      app.fecharLista();
      return ops;
@@ -214,6 +214,32 @@ const sobre = n => n.split(' ').slice(-1)[0];
     lista.length === 3, JSON.stringify(lista));
  ok('e só ela vem marcada',
     lista.filter(o => o.marcada).map(o => o.nome).join() === n1, JSON.stringify(lista));
+
+ /* O atributo não basta: o CSS pintava `aria-pressed`, que a lista nunca teve, e a
+    marca não APARECIA — fundo transparente, círculo vazio, nenhum ✓. A escolhida ficava
+    igual a uma não escolhida, e só a marca acima do campo contava a história. Esta
+    asserção olha o que a tela desenha, não o que o HTML diz. */
+ const pintura = await p.evaluate(async () => {
+   app.abrirLista('nomeadas');
+   await new Promise(x => setTimeout(x, 350));
+   const esc = document.querySelector('#ops-nomeadas .cl-op[aria-selected="true"]');
+   if(!esc) return { achou:false };
+   const mk = esc.querySelector('.mk');
+   const r = {
+     achou: true,
+     fundoDaLinha: getComputedStyle(esc).backgroundColor,
+     fundoDaMarca: getComputedStyle(mk).backgroundColor,
+     check: getComputedStyle(mk, '::after').content
+   };
+   app.fecharLista();
+   return r;
+ });
+ await p.waitForTimeout(450);
+ const transparente = c => !c || c === 'transparent' || /rgba\(0, 0, 0, 0\)/.test(c);
+ ok('e a marca de escolhida APARECE na linha, não só no atributo',
+    pintura.achou && !transparente(pintura.fundoDaLinha)
+    && !transparente(pintura.fundoDaMarca) && /✓|2713/.test(pintura.check),
+    JSON.stringify(pintura));
  ok('aparecendo também como marca acima do campo',
     (await marcas()).includes(n1), JSON.stringify(await marcas()));
 
@@ -264,7 +290,7 @@ const sobre = n => n.split(' ').slice(-1)[0];
    app.abrirLista('nomeadas');
    await new Promise(r => setTimeout(r, 300));
    const ops = [...document.querySelectorAll('#ops-nomeadas .cl-op')].map(x => ({
-     texto: x.innerText.trim(), marcada: x.getAttribute('aria-pressed') === 'true' }));
+     texto: x.innerText.trim(), marcada: x.getAttribute('aria-selected') === 'true' }));
    app.fecharLista();
    return ops;
  });
