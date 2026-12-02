@@ -362,7 +362,9 @@ function nomeDoAparelho(){
   if(/Android/i.test(ua)) return 'Android';
   if(/Macintosh/i.test(ua)) return 'Mac';
   if(/Windows/i.test(ua)) return 'Windows';
-  return 'Este aparelho';
+  /* "Aparelho", e não "Este aparelho": na lista do perfil o atual já é marcado com
+     "· este", e os dois juntos saíam "Este aparelho · este". */
+  return 'Aparelho';
 }
 
 /* ---------------------------------------------------------------- configuração inicial */
