@@ -16,7 +16,7 @@ import { DEMO_CONTAS, DEMO_OCORRENCIAS, SEMENTE_ALUNOS, SEMENTE_TURMAS } from '.
 
 const K = { contas:'reg.contas', ocs:'reg.ocorrencias', sessao:'reg.sessao',
             aparelho:'reg.aparelho', alunos:'reg.alunos', turmas:'reg.turmas',
-            rascunho:'reg.rascunho', tema:'reg.tema' };
+            rascunho:'reg.rascunho', tema:'reg.tema', destrancado:'reg.destrancado' };
 
 /* localStorage pode lançar (janela anônima, dados bloqueados): nunca deixar quebrar. */
 const memoria = {};
@@ -33,6 +33,15 @@ const LS = {
     delete memoria[k];
     try { localStorage.removeItem(k); } catch {}
   }
+};
+
+/* sessionStorage, e nao localStorage, de proposito: a marca vive enquanto esta aba
+   viver, e morre quando ela fecha. E o que distingue "a pessoa abriu o app" de "a
+   pagina se recarregou", e e por isso que o portao da abertura nao vira estorvo. */
+const SS = {
+  ler(k){ try { return sessionStorage.getItem(k); } catch { return null; } },
+  gravar(k, v){ try { sessionStorage.setItem(k, v); } catch {} },
+  apagar(k){ try { sessionStorage.removeItem(k); } catch {} }
 };
 
 export class ErroStore extends Error {
@@ -95,12 +104,23 @@ export const Store = {
   guardarSessao(s){ LS.gravar(K.sessao, s); },
   sair(){
     LS.apagar(K.sessao);
+    SS.apagar(K.destrancado);
     if(temApi()) api('sair').catch(() => {});
   },
 
   aparelhoLembrado(){ return LS.ler(K.aparelho, null); },
   lembrarAparelho(login){ LS.gravar(K.aparelho, { login, desde: carimbo() }); },
   esquecerAparelho(){ LS.apagar(K.aparelho); },
+
+  /* ---------- o portao desta aba ----------
+     Sao duas coisas diferentes, e misturar as duas era o buraco: o cookie de sessao
+     diz QUEM e a pessoa, e vale 30 dias; esta marca diz que esta aba ja passou pelo
+     portao, e morre com a aba. Antes o cookie sozinho abria o app, e bastava alguem
+     abrir o site num aparelho deixado na sala para os registros das criancas
+     estarem a vista, sem pedir nada. */
+  destrancado(){ return SS.ler(K.destrancado) === '1'; },
+  destrancar(){ SS.gravar(K.destrancado, '1'); },
+  trancar(){ SS.apagar(K.destrancado); },
 
   /* ---------- autenticação ---------- */
 

@@ -7,7 +7,7 @@ import { Store } from './store.js';
 import {
   esc, RINGBG, SEAL, ocupado, ICON, svgIc,
   validaLogin, validaSenha, requisitosSenha, normalizaLogin, sugereLogin, senhaTemporaria,
-  criptoDisponivel, soData
+  criptoDisponivel, soData, iniciais
 } from './util.js';
 import { tituloNome } from './nomes.mjs';
 import { RETENCAO_FOTO_DIAS } from './regras.mjs';
@@ -238,16 +238,21 @@ registrarTela('criado', () => `
     </div>
   </div>`);
 
-/* ---------------------------------------------------------------- biometria */
+/* ---------------------------------------------------------------- desbloqueio rápido
+   A tela mostrava uma digital e dizia "desbloqueio rápido", e não havia biometria
+   nenhuma por trás: ativar só gravava uma marca de aparelho conhecido. O ícone saiu
+   junto com a promessa — enquanto o que isto faz é poupar a senha, e não ler o dedo,
+   é o selo que ilustra, não uma digital. */
 registrarTela('biometria', () => `
   <div class="loginwrap">
     <div class="stack s18">
       <div class="stack s8 center">
-        <div style="width:68px;height:68px;border-radius:50%;background:var(--accent-soft);display:grid;place-items:center;color:var(--accent-text);margin:0 auto">
-          ${svgIc(ICON.digital).replace('<svg','<svg width="34" height="34"')}
+        <div style="display:grid;place-items:center">
+          ${SEAL.replace('class="seal"','class="seal" style="width:62px;height:62px"')}
         </div>
         <h1 style="font-size:19px">Desbloqueio rápido</h1>
-        <p class="fs12 muted" style="margin:0 10px">Entrar sem digitar a senha neste aparelho.</p>
+        <p class="fs12 muted" style="margin:0 10px">Ao abrir o app neste aparelho, entrar
+          com um toque em vez de digitar a senha.</p>
       </div>
       <div class="card lift stack s8">
         <button class="btn" onclick="app.ativarBiometria(true)">Ativar neste aparelho</button>
@@ -421,7 +426,8 @@ registrarTela('conta', () => {
         onclick="app.${lembrado ? 'revogarAparelho' : 'lembrarEste'}()">
         <span class="grow">
           <span style="display:block;font-size:13px;font-weight:600">Desbloqueio rápido</span>
-          <span class="fs11 muted">Entrar sem digitar a senha neste aparelho</span>
+          <span class="fs11 muted">Ao abrir o app neste aparelho, entrar com um toque
+            em vez de digitar a senha</span>
         </span>
         <span class="track"></span>
       </button>
@@ -567,39 +573,108 @@ app.tema = v => {
   render();
 };
 
-app.revogarAparelho = () => { Store.esquecerAparelho(); toast('Desbloqueio rápido desativado.'); render(); };
-app.lembrarEste = () => { Store.lembrarAparelho(S.conta.login); toast('Desbloqueio rápido ativado.'); render(); };
+/* Os dois avisos dizem o que muda na PRÓXIMA abertura, que é onde a diferença
+   aparece. Antes o aviso dizia "desativado" e nada era desativado: o app continuava
+   entrando sozinho pelo cookie, com ou sem a marca. */
+app.revogarAparelho = () => {
+  Store.esquecerAparelho();
+  toast('Desbloqueio rápido desativado. Na próxima abertura o app vai pedir a sua senha.');
+  render();
+};
+app.lembrarEste = () => {
+  Store.lembrarAparelho(S.conta.login);
+  toast('Desbloqueio rápido ativado. Na próxima abertura, um toque basta.');
+  render();
+};
 
-/* ---------------------------------------------------------------- desbloqueio ao abrir */
+/* ---------------------------------------------------------------- o portão ao abrir
+   Esta tela existia e nunca era alcançada: o app entrava sozinho a partir do cookie
+   de sessão, e ela ficou escrita sem ninguém navegar para ela. Agora ela é o portão
+   de toda abertura em que há sessão de pé.
+
+   Dois modos, e é o "Desbloqueio rápido" do perfil que decide qual:
+
+   - ligado: um toque basta. O cookie já provou quem é; o toque é o ato deliberado
+     que faltava, para o app não estar aberto sozinho num aparelho na mesa.
+   - desligado: pede a senha. É o que a etiqueta do interruptor promete — "entrar sem
+     digitar a senha neste aparelho" ligado, e portanto digitá-la desligado.
+
+   Em nenhum dos dois se volta ao login do zero: a sessão sabe quem é, e repetir o
+   login seria pedir duas vezes o que já se sabe. */
 registrarTela('desbloquear', () => {
-  const l = Store.aparelhoLembrado();
+  const c = S.contaGuardada || {};
+  const rapido = !!Store.aparelhoLembrado();
   return `
   <div class="loginwrap">
     <div class="ringbg">${RINGBG}</div>
     <div class="stack s18" style="position:relative">
       ${cabecalhoMarca()}
-      <div class="card lift stack s8 center">
-        <div style="width:62px;height:62px;border-radius:50%;background:var(--accent-soft);display:grid;place-items:center;color:var(--accent-text);margin:0 auto">
-          ${svgIc(ICON.digital).replace('<svg','<svg width="31" height="31"')}
+      ${erroBloco()}
+      <div class="card lift stack s8">
+        <div class="row">
+          <div class="avatar">${esc(c.ini || iniciais(c.nome || c.login || '?'))}</div>
+          <div class="grow">
+            <p class="fs13" style="margin:0;font-weight:600">${esc(c.nome || c.login || '')}</p>
+            <p class="fs11 muted" style="margin:1px 0 0">${esc(c.login || '')}</p>
+          </div>
         </div>
-        <p class="fs13" style="margin:0">Entrar como <b>${esc(l ? l.login : '')}</b></p>
-        <button class="btn" onclick="app.desbloquear()">Desbloquear</button>
-        <button class="btn ghost sm" style="width:100%" onclick="app.usarOutra()">Entrar com outra conta</button>
+        ${rapido ? `
+        <button class="btn" ${S.ocupado ? 'disabled' : ''} onclick="app.desbloquear()">
+          ${S.ocupado ? ocupado('Entrando…') : 'Desbloquear'}</button>` : `
+        <form class="stack s8" onsubmit="app.desbloquearComSenha(event)">
+          <div class="field">
+            <label for="d-senha">Senha</label>
+            <input class="input" id="d-senha" type="password" autocomplete="current-password">
+          </div>
+          <button class="btn" type="submit" ${S.ocupado ? 'disabled' : ''}>
+            ${S.ocupado ? ocupado('Entrando…') : 'Entrar'}</button>
+        </form>`}
+        <button class="btn ghost sm" type="button" style="width:100%"
+          onclick="app.usarOutra()">Entrar com outra conta</button>
       </div>
       ${rodape()}
+      ${linhaVersao()}
     </div>
   </div>`;
 });
 
 app.desbloquear = async () => {
+  S.ocupado = true; S.formErro = null; render();
   const conta = await Store.retomarSessao();
+  S.ocupado = false;
   if(conta) return autenticar(conta);
+  /* A sessão caiu entre abrir a tela e tocar no botão: não há o que destrancar. */
   Store.esquecerAparelho();
+  S.contaGuardada = null;
   S.formErro = 'A sessão deste aparelho expirou. Entre com a sua senha.';
   ir('entrar');
 };
 
-app.usarOutra = () => { Store.esquecerAparelho(); Store.sair(); ir('entrada', { guardar:false }); };
+/* Com o desbloqueio rápido desligado, a senha é o que abre o portão. Conferi-la é
+   entrar de novo: o servidor devolve a conta e abre sessão nova, e o caminho é o
+   mesmo do login — nada aqui decide sozinho se a senha está certa. */
+app.desbloquearComSenha = async ev => {
+  ev.preventDefault();
+  const senha = val('d-senha');
+  const login = (S.contaGuardada || {}).login;
+  if(!senha) return erro('Informe a senha.');
+  if(!login){ S.formErro = null; return ir('entrar'); }
+  S.ocupado = true; S.formErro = null; render();
+  try {
+    const conta = await Store.entrar(login, senha);
+    S.ocupado = false;
+    await autenticar(conta);
+  } catch(err){
+    S.ocupado = false;
+    erro(err.message || 'Não consegui entrar.');
+  }
+};
+
+app.usarOutra = () => {
+  Store.esquecerAparelho(); Store.sair();
+  S.contaGuardada = null;
+  ir('entrada', { guardar:false });
+};
 
 export { senhaTemporaria };
 
@@ -619,6 +694,9 @@ registrarTela('ajuda', () => `
         <dt>Ciência</dt><dd>O registro segue para a Miss de cada turma envolvida e depois para a gestão.</dd>
         <dt>Rascunho</dt><dd>Salvo sozinho enquanto você preenche.</dd>
         <dt>Fotos</dt><dd>Apagadas em ${RETENCAO_FOTO_DIAS} dias. Visíveis à cadeia de ciência e à gestão; todo acesso fica em log.</dd>
+        <dt>Abrir o app</dt><dd>Ao abrir, o app pede um ato seu antes de mostrar
+          qualquer registro: um toque, com o desbloqueio rápido ligado no seu perfil, ou
+          a sua senha. Recarregar a página no meio do uso não pede de novo.</dd>
         <dt>Contas</dt><dd>A gestão aprova cada conta nova e define função e turma.</dd>
         <dt>Relatório</dt><dd>Três versões: sem identificar (padrão), para a família e de uso interno.</dd>
         <dt>Senha</dt><dd>Esqueceu? Use o código de recuperação do seu perfil. Sem ele, a gestão redefine.</dd>

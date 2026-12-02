@@ -244,6 +244,9 @@ export async function otimista(aplicar, gravar, msgOk){
 }
 
 export async function autenticar(conta){
+  /* Passou pelo portao: esta aba esta destrancada. Vale para qualquer caminho de
+     entrada — login com senha, o portao da abertura — porque todos terminam aqui. */
+  Store.destrancar();
   S.conta = perfil(conta);
   await recarregar();
   S.pilha = [];
