@@ -82,7 +82,7 @@ registrarTela('auditoria', () => {
       : ''}
 
     <p class="fs11 muted" style="margin:0">
-      A auditoria não pode ser editada nem apagada por ninguém, nem por esta tela.</p>
+      Ninguém edita nem apaga a auditoria, nem esta tela.</p>
     ${rodape()}
   </div>`;
 });
@@ -205,8 +205,8 @@ export function dialogoRemocao(){
   if(!r) return '';
   return `<div class="card lift stack s8" style="border-color:var(--g4)">
     <p class="sec-label" style="margin:0">Remover o registro #${esc(r.id)}</p>
-    <p class="fs12 muted" style="margin:0">Sai das listas e das estatísticas, mas
-      continua guardado e pode ser restaurado. O motivo fica na auditoria.</p>
+    <p class="fs12 muted" style="margin:0">Sai das listas e estatísticas; continua
+      guardado e restaurável. O motivo vai para a auditoria.</p>
     <div class="chips">${MOTIVOS.map(m => `<button class="chip sm"
       aria-pressed="${r.motivo === m}" onclick="app.motivoPronto('${esc(m)}')">${esc(m)}</button>`).join('')}</div>
     <div class="field">

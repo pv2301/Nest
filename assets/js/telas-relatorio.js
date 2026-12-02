@@ -503,7 +503,7 @@ registrarTela('ficha', () => {
            quando a escolha passou a ser por criança: quem decide é a lista abaixo. -->
       <button class="switch" aria-pressed="${f.semIdentificar}" onclick="app.fichaAnonima()">
         <span class="grow"><span style="display:block;font-size:13px;font-weight:600">Sem identificar</span>
-        <span class="fs11 muted">Crianças não identificadas são nomeadas como Criança A, B, C…</span></span>
+        <span class="fs11 muted">Nomes trocados por Criança A, B, C…</span></span>
         <span class="track"></span></button>
 
       <!-- Quem é nomeada: lista múltipla, nos DOIS documentos. Tirar da lista esconde,
@@ -520,14 +520,15 @@ registrarTela('ficha', () => {
           opcoes: mapa.map(p => ({ valor:p.kid, nome:p.nome,
             sub: p.citada ? 'citada na narrativa' : '', ini: iniciais(p.nome) })),
           valor: (f.nomeados || []).slice(),
-          placeholder:'Ninguém — nomeadas como Criança A, B, C…',
+          /* Só "Ninguém": o interruptor logo acima já diz no que dá. A regra estava
+             escrita três vezes na mesma tela — aqui, no subtítulo e na legenda. */
+          placeholder:'Ninguém',
           aoEscolher:k => app.fichaNomeada(k) }) : ''}
 
       ${f.destino === 'familia' && (f.nomeados || []).length > 1
         ? `<div class="notice alert"><span class="ic">!</span><div>
-            Este comunicado vai nomear <b>${(f.nomeados || []).length} crianças</b>. Ele
-            vai para uma família, e nele aparecerá o nome de criança de outra. Confirme
-            se é isso.</div></div>`
+            Vai nomear <b>${(f.nomeados || []).length} crianças</b>: uma família verá o
+            nome de criança de outra.</div></div>`
         : ''}
 
       <div id="f-nomes">${blocoDeDuvida(o, f.destino === 'familia' ? textoFamilia(o) : '')}</div>

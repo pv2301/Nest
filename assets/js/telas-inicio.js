@@ -99,8 +99,9 @@ registrarTela('ciencia', () => {
   const fila = filaDe(S.conta).slice().sort((a, b) => b.sev - a.sev);
   if(!fila.length) return `<div class="stack s18">
     <div class="notice calm"><span class="ic">&check;</span><div>Nada aguardando a sua ciência.</div></div>${rodape()}</div>`;
+  /* Sem "Ordenado por gravidade": as etiquetas de gravidade da própria lista mostram
+     a ordem, e a frase era aprendizado de primeira vez. */
   return `<div class="stack s18">
-    <p class="fs12 muted" style="margin:0">Ordenado por gravidade.</p>
     <div class="stack s8">${fila.map(o => itemHTML(o)).join('')}</div>
     ${rodape()}
   </div>`;

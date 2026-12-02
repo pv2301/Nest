@@ -278,10 +278,8 @@ registrarTela('biometria', () => {
         </div>
         <h1 style="font-size:19px">Desbloqueio rápido</h1>
         <p class="fs12 muted" style="margin:0 10px">${comBio
-          ? `Ao abrir o app neste aparelho, entrar com a sua biometria em vez de
-             digitar a senha.`
-          : `Ao abrir o app neste aparelho, entrar com um toque em vez de digitar a
-             senha.`}</p>
+          ? 'Entrar com a sua biometria, sem digitar a senha.'
+          : 'Entrar com um toque, sem digitar a senha.'}</p>
       </div>
       ${erroBloco()}
       <div class="card lift stack s8">
@@ -291,9 +289,11 @@ registrarTela('biometria', () => {
         <button class="btn ghost" ${S.ocupado ? 'disabled' : ''}
           onclick="app.ativarBiometria(false)">Agora não</button>
       </div>
-      ${comBio ? `<p class="fs11 muted center" style="margin:0 14px">O aparelho pode
-        pedir a biometria ou o código de desbloqueio dele — quem escolhe é o sistema, e
-        a sua digital não sai daqui. A sua senha continua funcionando.</p>` : ''}
+      <!-- Encurta, mas o "ou o código" fica: é aqui que a pessoa decide cadastrar, e
+           prometer só a digital seria prometer o que a web não entrega. -->
+      ${comBio ? `<p class="fs11 muted center" style="margin:0 14px">Pode pedir a digital
+        ou o código do aparelho. A digital não sai daqui, e a sua senha continua
+        funcionando.</p>` : ''}
       ${rodape()}
     </div>
   </div>`;
@@ -527,25 +527,22 @@ registrarTela('conta', () => {
         onclick="app.${bio ? 'descadastrarBio' : 'cadastrarBioAqui'}()">
         <span class="grow">
           <span style="display:block;font-size:13px;font-weight:600">Biometria deste aparelho</span>
-          <span class="fs11 muted">${bio
-            ? 'Entrar com o seu rosto, a sua digital ou o código deste aparelho'
-            : 'Usar o rosto, a digital ou o código deste aparelho para entrar'}</span>
+          <span class="fs11 muted">Rosto, digital ou código do aparelho</span>
         </span>
         <span class="track"></span>
       </button>
       ${S.bioErro ? `<div class="notice alert"><span class="ic">!</span><div>${esc(S.bioErro)}</div></div>` : ''}
-      <!-- O que a norma não deixa prometer: não se consegue pedir SÓ a biometria na
-           web, e num aparelho compartilhado quem passa é quem está cadastrado nele. -->
-      <p class="fs11 muted" style="margin:0 2px">O aparelho pode pedir a biometria ou o
-        código de desbloqueio dele — quem escolhe é o sistema. Num aparelho usado por
-        várias pessoas, vale a biometria de quem estiver cadastrado nele.</p>
+      <!-- O "ou o código" saiu daqui porque passou a estar no subtítulo logo acima:
+           era a mesma coisa dita duas vezes no mesmo cartão. Fica a ressalva do
+           aparelho compartilhado, que não é dita em nenhum outro lugar desta tela. -->
+      <p class="fs11 muted" style="margin:0 2px">Em aparelho de uso comum, vale a
+        biometria de quem estiver cadastrado nele.</p>
 
       <button class="switch" aria-pressed="${!!lembrado}"
         onclick="app.${lembrado ? 'revogarAparelho' : 'lembrarEste'}()">
         <span class="grow">
           <span style="display:block;font-size:13px;font-weight:600">Desbloqueio rápido</span>
-          <span class="fs11 muted">Ao abrir o app neste aparelho, entrar com um toque
-            em vez de digitar a senha</span>
+          <span class="fs11 muted">Entrar com um toque, sem a senha</span>
         </span>
         <span class="track"></span>
       </button>
@@ -565,15 +562,16 @@ registrarTela('conta', () => {
         </div>`).join('') : '<p class="fs12 muted" style="margin:0">Nenhum aparelho cadastrado.</p>'}
       </div>` : `<button class="btn ghost sm" style="width:100%"
         onclick="app.verAparelhosBio()">Ver aparelhos com biometria</button>`}
-      ${S.modo === 'api' ? '' : `<div class="notice info">Sem servidor configurado: os
-        registros ficam guardados só neste aparelho e ninguém mais os vê.</div>`}
+      ${S.modo === 'api' ? '' : `<div class="notice info">Sem servidor: os registros
+        ficam só neste aparelho.</div>`}
 
       ${S.codigoNovo ? `<div class="card lift stack s8" style="border-color:var(--accent-text)">
         <p class="sec-label" style="margin:0">Guarde este código</p>
         <p class="codigo">${esc(S.codigoNovo)}</p>
-        <p class="fs12 muted" style="margin:0">É o que permite você mesma trocar a senha
-          se esquecê-la. Não será mostrado de novo — anote, fotografe ou guarde no seu
-          gerenciador de senhas.</p>
+        <!-- Encurta, mas as DUAS informações ficam: para que serve, e que não volta.
+             É irreversível. -->
+        <p class="fs12 muted" style="margin:0">Permite trocar a senha sozinha. Não será
+          mostrado de novo — anote ou guarde.</p>
         <div class="row" style="gap:8px">
           <button class="btn soft sm" style="flex:1" onclick="app.copiarCodigo()">Copiar</button>
           <button class="btn ghost sm" style="flex:1" onclick="app.fecharCodigo()">Já guardei</button>
@@ -583,7 +581,7 @@ registrarTela('conta', () => {
           <span class="lin-t">Código de recuperação</span>
           <span class="fs11 muted">${c.recuperacaoEm
             ? 'Criado em ' + esc(soData(c.recuperacaoEm)) + ' · gerar outro invalida o anterior'
-            : 'Para trocar a senha sozinha, sem a gestão'}</span>
+            : 'Trocar a senha sem a gestão'}</span>
         </span>
         <span class="fs11 muted">${c.recuperacaoEm ? 'trocar' : 'criar'}</span>
       </button>`}
@@ -962,15 +960,13 @@ registrarTela('ajuda', () => `
         <dt>Ciência</dt><dd>O registro segue para a Miss de cada turma envolvida e depois para a gestão.</dd>
         <dt>Rascunho</dt><dd>Salvo sozinho enquanto você preenche.</dd>
         <dt>Fotos</dt><dd>Apagadas em ${RETENCAO_FOTO_DIAS} dias. Visíveis à cadeia de ciência e à gestão; todo acesso fica em log.</dd>
-        <dt>Abrir o app</dt><dd>Ao abrir, o app pede um ato seu antes de mostrar
-          qualquer registro: a biometria do aparelho, se você a cadastrou no seu perfil;
-          um toque, com o desbloqueio rápido ligado; ou a sua senha. Recarregar a página
-          no meio do uso não pede de novo.</dd>
-        <dt>Biometria</dt><dd>É a do próprio aparelho — o rosto, o dedo ou o código de
-          desbloqueio dele. A sua digital não sai do aparelho nem chega ao sistema: fica
-          guardada aqui só uma chave que confere a assinatura. O aparelho decide se pede
-          o dedo ou o código, e num aparelho usado por várias pessoas vale a biometria de
-          quem estiver cadastrado nele. A sua senha nunca deixa de funcionar.</dd>
+        <dt>Abrir o app</dt><dd>Antes de mostrar qualquer registro, o app pede a
+          biometria do aparelho, um toque ou a sua senha — conforme o seu perfil.
+          Recarregar no meio do uso não pede de novo.</dd>
+        <dt>Biometria</dt><dd>A do próprio aparelho: rosto, dedo ou o código dele. A sua
+          digital não sai do aparelho — aqui fica só uma chave que confere a assinatura.
+          Em aparelho de uso comum, vale a biometria de quem estiver cadastrado nele. A
+          sua senha nunca deixa de funcionar.</dd>
         <dt>Contas</dt><dd>A gestão aprova cada conta nova e define função e turma.</dd>
         <dt>Relatório</dt><dd>Três versões: sem identificar (padrão), para a família e de uso interno.</dd>
         <dt>Senha</dt><dd>Esqueceu? Use o código de recuperação do seu perfil. Sem ele, a gestão redefine.</dd>

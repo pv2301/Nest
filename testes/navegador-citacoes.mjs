@@ -118,7 +118,7 @@ const duvida = p => p.evaluate(() => {
  await p.waitForTimeout(600);
 
  const texto = await duvida(p);
- ok('o bloco aparece ao escrever "Souza"', /pode ser mais de uma criança/i.test(texto), texto);
+ ok('o bloco aparece ao escrever "Souza"', /qual criança/i.test(texto), texto);
  ok('e nomeia o trecho que ficou em dúvida', /Souza/.test(texto), texto);
  ok('o campo de descrição continua com o que foi digitado — a tela não foi redesenhada',
     (await p.locator('#w-desc').inputValue()).includes('empurrou o balde'),
@@ -195,7 +195,7 @@ const duvida = p => p.evaluate(() => {
       && !legenda.includes('Helena Souza'),
     JSON.stringify(legenda));
  ok('o relatório não volta a perguntar o que já foi respondido',
-    !/pode ser mais de uma criança/i.test(await p.locator('#view').innerText()));
+    !/qual criança/i.test(await p.locator('#view').innerText()));
 
  console.log('\n=== Uma criança nova não reabre o que já foi confirmado ===');
  /* O caso que ninguém prevê: "Benício" era único quando o registro foi escrito, e
@@ -207,10 +207,10 @@ const duvida = p => p.evaluate(() => {
  await p.click('button:has-text("Gerar relatório")'); await p.waitForTimeout(900);
  const agora = await p.locator('#view').innerText();
  ok('"Souza" segue respondido',
-    !/Souza.{0,40}pode ser mais de uma/i.test(agora), agora.slice(0, 300));
+    !/Souza.{0,40}qual criança/i.test(agora), agora.slice(0, 300));
  ok('mas "Benício", que acabou de ficar ambíguo, é perguntado',
-    /Benício[\s\S]{0,60}pode ser mais de uma criança/i.test(agora)
-      || /pode ser mais de uma criança/i.test(agora), agora.slice(0, 600));
+    /Benício[\s\S]{0,60}qual criança/i.test(agora)
+      || /qual criança/i.test(agora), agora.slice(0, 600));
  const leg2 = await p.locator('.ficha').innerText();
  ok('e nenhum nome de criança voltou ao papel',
     !/Theo/.test(leg2) && !/Souza/.test(leg2), leg2.slice(0, 300));
@@ -226,7 +226,7 @@ const duvida = p => p.evaluate(() => {
    { delay: 6 });
  await p.waitForTimeout(700);
  ok('escrever um nome ambíguo no texto da família faz a pergunta aparecer',
-    /pode ser mais de uma criança/i.test(await p.locator('#f-nomes').innerText().catch(() => '')),
+    /qual criança/i.test(await p.locator('#f-nomes').innerText().catch(() => '')),
     await p.locator('#f-nomes').innerText().catch(() => '(sem bloco)'));
  ok('e o que estava sendo digitado continua no campo',
     (await p.locator('#f-familia').inputValue()).includes('tropeçou no balde'),

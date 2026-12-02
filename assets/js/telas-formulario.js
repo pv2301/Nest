@@ -293,7 +293,7 @@ function checagemLinguagem(txt){
   const achados = JULGAMENTO.filter(w =>
     new RegExp('(^|[^a-zà-ú])' + w.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&') + '([^a-zà-ú]|$)', 'i').test(txt));
   if(!achados.length) return '';
-  return `<div class="notice info"><span class="ic">◆</span><div>Palavras de interpretação: <b>${achados.map(esc).join('</b>, <b>')}</b>. Descreva o que a criança fez ou disse.</div></div>`;
+  return `<div class="notice info"><span class="ic">◆</span><div>Interpretação: <b>${achados.map(esc).join('</b>, <b>')}</b>. Escreva o que a criança fez ou disse.</div></div>`;
 }
 
 /* O rascunho visto como registro, para o motor de citações: ele precisa saber quem
@@ -519,8 +519,10 @@ app.passo = delta => { delta > 0 ? avancarPasso() : voltar(); };
    acrescentam nada e dobram o que a escola guarda de uma criança. */
 const ALVOS_FOTO = () => [
   ...S.rascunho.envolvidos.map(e => ({ kid:e.kid, rotulo:aluno(e.kid).nome,
-    aviso:'Escolher da galeria · só a região da lesão, sem rosto e sem outras crianças' })),
-  { kid:'', rotulo:'Do ocorrido', aviso:'Escolher da galeria · o local ou o objeto, sem crianças no enquadramento' }
+    /* Estes dois encurtam, mas não saem: orientam o enquadramento toda vez que se
+       escolhe uma imagem, e o que está em jogo é a privacidade de uma criança. */
+    aviso:'Da galeria · só a lesão, sem rosto nem outra criança' })),
+  { kid:'', rotulo:'Do ocorrido', aviso:'Da galeria · o local ou objeto, sem crianças' }
 ];
 
 const resumoFotos = () => {
@@ -561,7 +563,7 @@ function campoFoto({ kid, rotulo, aviso }){
 function blocoFotos(){
   return `<div><p class="sec-label">Fotos (opcional)</p>
     <div class="stack s8">${ALVOS_FOTO().map(campoFoto).join('')}</div>
-    <p class="hint">Uma por criança, mais uma do ocorrido. Cada imagem pode ser escondida depois, no registro e no relatório.</p>
+    <p class="hint">Uma por criança, mais uma do ocorrido.</p>
   </div>`;
 }
 
