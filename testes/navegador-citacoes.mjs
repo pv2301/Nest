@@ -41,7 +41,7 @@ async function cadastrar(p, nome, turma){
 const duvida = p => p.evaluate(() => {
   const e = document.querySelector('[id$="-chk-nomes"] .notice, .notice.alert');
   const bloco = [...document.querySelectorAll('.notice.alert')]
-    .find(x => /pode ser mais de uma crian/i.test(x.textContent));
+    .find(x => /qual crian/i.test(x.textContent));
   return bloco ? bloco.innerText.replace(/\s+/g, ' ').trim() : (e ? '' : '');
 });
 
@@ -127,7 +127,7 @@ const duvida = p => p.evaluate(() => {
     await p.evaluate(() => document.activeElement && document.activeElement.id === 'w-desc'));
  ok('e pergunta UMA coisa só: "Benício" não dá margem a dúvida',
     await p.evaluate(() => [...document.querySelectorAll('.notice.alert')]
-      .filter(x => /pode ser mais de uma crian/i.test(x.textContent)).length) === 1);
+      .filter(x => /qual crian/i.test(x.textContent)).length) === 1);
 
  console.log('\n=== As candidatas, e como se distinguem ===');
  await p.evaluate(() => {

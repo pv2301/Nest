@@ -127,12 +127,12 @@ async function entrarComo(p, login, senha){
     enquadrar criança nenhuma. O aviso da lesão fica no campo da criança. */
  ok('o campo do ocorrido avisa para não enquadrar crianças',
     !!foto && /sem crianças/i.test(foto.rotulo), foto && foto.rotulo);
- ok('e o campo da criança avisa sobre a região da lesão',
+ ok('e o campo da criança avisa para enquadrar só a lesão',
     await p.evaluate(() => {
       const id = [...document.querySelectorAll('input[type=file]')]
         .map(e => e.id).find(x => x !== 'w-foto-ctx');
       const l = document.querySelector(`label[for="${id}"]`);
-      return !!l && /região da lesão/i.test(l.textContent) && /sem rosto/i.test(l.textContent);
+      return !!l && /só a lesão/i.test(l.textContent) && /sem rosto/i.test(l.textContent);
     }));
 
  await p.fill('#w-desc','Texto origihal com erro de digitacao.'); await p.waitForTimeout(400);
