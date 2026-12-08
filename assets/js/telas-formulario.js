@@ -8,7 +8,8 @@ import { S, app, registrarTela, ir, toast, render, rodape, otimista, aluno,
          nomesTurmas, avancarPasso, voltar } from './core.js';
 import { Store } from './store.js';
 import { escolha } from './escolha.js';
-import { montarDestinos, paraCadeia, oQueFalta, podeCorrigir } from './regras.mjs';
+import { montarDestinos, paraCadeia, oQueFalta, podeCorrigir,
+         devolucaoAberta, semDevolucao } from './regras.mjs';
 import { esc, quandoLegivel, agoraHora, iniciais, novoId, ocupado } from './util.js';
 import { tituloNome } from './nomes.mjs';
 import { CONFIG } from '../../config.js';
@@ -696,6 +697,10 @@ app.enviar = async () => {
     oc = { ...antigo, ...conteudo, id,
       corrigidoEm:new Date().toISOString(), corrigidoPor:u.nome,
       chain: (!comCiencia && mudouTurma) ? cadeiaNova() : antigo.chain };
+    /* Corrigiu o que foi devolvido: a marca sai e o elo que devolveu volta a
+       aguardar, para quem pediu o ajuste ver o que mudou. Quem decide isto é o
+       servidor — aqui a tela só espelha, como em todo o resto do app. */
+    if(devolucaoAberta(oc) && oc.autorLogin === u.login) oc = semDevolucao(oc);
   } else {
     oc = { ...conteudo, id, criadoEm:new Date().toISOString(),
       autor:u.nome, autorLogin:u.login, autorPapel:u.papel,
@@ -759,7 +764,9 @@ app.enviar = async () => {
           toast(`Registro salvo, mas ${falharam.length === 1 ? 'uma imagem não subiu' : falharam.length + ' imagens não subiram'}: ` + falharam[0]);
       }
     },
-    antigo ? `Registro #${id} corrigido`
+    antigo ? (devolucaoAberta(antigo) && antigo.autorLogin === u.login
+        ? `Registro #${id} corrigido e devolvido à ciência`
+        : `Registro #${id} corrigido`)
       : u.papel === 'gestao' ? `Registro #${id} criado e encerrado`
       : `Registro #${id} enviado para ciência`
   );

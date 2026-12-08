@@ -1,8 +1,8 @@
 /* Por onde se entra: o início, a escolha do modo de registro, a lista de registros e
    a fila de ciência. São as quatro telas que a pessoa vê sem ter decidido nada. */
 
-import { S, app, registrarTela, ir, rodape, filaDe, meusRegistros, visiveis,
-         rascunhoGuardado, aluno } from './core.js';
+import { S, app, registrarTela, ir, rodape, filaDe, devolvidosPara, meusRegistros,
+         visiveis, rascunhoGuardado, aluno } from './core.js';
 import { escolha } from './escolha.js';
 import { esc, semAcento, quandoLegivel, ICON, svgIc } from './util.js';
 import { itemHTML, primeirosPassos, tipoDe, vazio } from './telas-comum.js';
@@ -10,6 +10,7 @@ import { itemHTML, primeirosPassos, tipoDe, vazio } from './telas-comum.js';
 /* ---------------------------------------------------------------- início */
 registrarTela('home', () => {
   const u = S.conta, fila = filaDe(u), meus = meusRegistros(u).slice(0, 3);
+  const voltaram = devolvidosPara(u);
   let out = '<div class="stack s18">';
   if(u.trocarSenha) out += `<div class="notice info"><span class="ic">◆</span><div>Sua senha é temporária. <b onclick="app.ir('trocarSenha')" style="text-decoration:underline;cursor:pointer">Defina uma nova</b>.</div></div>`;
 
@@ -25,6 +26,11 @@ registrarTela('home', () => {
   </button>`;
 
   out += `<button class="btn" style="padding:16px" onclick="app.ir('novo')">+ &nbsp;Registrar ocorrência</button>`;
+  /* Antes da fila de ciência de propósito: o que voltou para a pessoa corrigir está
+     parado esperando por ela, e o resto da cadeia está parado atrás. */
+  if(voltaram.length) out += `<div><p class="sec-label">${voltaram.length === 1
+      ? 'Devolvido para a sua correção' : 'Devolvidos para a sua correção'}</p>
+      <div class="stack s8">${voltaram.map(o => itemHTML(o)).join('')}</div></div>`;
   if(fila.length) out += `<div><p class="sec-label">Aguardando sua ciência</p>
       <div class="stack s8">${fila.map(o => itemHTML(o)).join('')}</div></div>`;
   out += `<div><p class="sec-label">${u.papel === 'gestao' ? 'Últimos registros' : 'Meus registros'}</p>

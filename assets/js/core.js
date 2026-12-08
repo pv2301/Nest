@@ -4,7 +4,7 @@
 import { CONFIG } from '../../config.js';
 import { Store, perfil, temFuncao } from './store.js';
 import { esc, SEAL, selo, ocupado, ICON, svgIc, confRodape, iniciais } from './util.js';
-import { quemVe, aguardaCiencia } from './regras.mjs';
+import { quemVe, aguardaCiencia, devolucaoAberta } from './regras.mjs';
 
 export { temFuncao };
 
@@ -271,7 +271,10 @@ app.sair = sairDaConta;
    Tudo o que é administração passa a morar numa aba só. */
 export function abas(){
   const c = S.conta; if(!c) return [];
-  const t = [['home', ICON.home, 'Início'], ['lista', ICON.lista, 'Registros'],
+  /* O contador do Início é a devolução: é lá que mora a seção dos registros que
+     voltaram para a pessoa corrigir, e sem ele a devolução não avisava ninguém. */
+  const t = [['home', ICON.home, 'Início', devolvidosPara(c).length],
+             ['lista', ICON.lista, 'Registros'],
              ['ciencia', ICON.ciencia, 'Ciência', filaDe(c).length]];
   if(entradasGestao(c).length)
     t.push(['gestao', ICON.mais, 'Gestão', c.papel === 'gestao' ? pendentes().length : 0]);
@@ -342,6 +345,17 @@ export const nomesTurmas = () => S.turmas.map(t => t.nome);
 /** Registros aguardando a ciência desta pessoa. */
 export function filaDe(u){
   return S.ocs.filter(o => aguardaCiencia(u, o));
+}
+
+/** Os registros desta pessoa que voltaram para correção.
+
+    É a pendência dela: alguém da cadeia leu, não deu ciência, e devolveu dizendo o
+    que falta. Existia como marca e nada mais — `status` era lido num lugar só, a
+    etiqueta do cartão, e quem registrou só descobria se abrisse o app e reparasse
+    nela. Daqui saem o contador da aba e a seção do início. */
+export function devolvidosPara(u){
+  if(!u) return [];
+  return S.ocs.filter(o => o.autorLogin === u.login && devolucaoAberta(o));
 }
 
 export function meusRegistros(u){

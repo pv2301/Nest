@@ -406,6 +406,7 @@ const ACOES_ROTULO = {
   salva_turma:'Salvou turma', remove_turma:'Removeu turma',
   cria_ocorrencia:'Criou registro', edita_ocorrencia:'Editou registro',
   confirma_citacao:'Confirmou de quem era um nome citado',
+  devolve_ocorrencia:'Devolveu registro para correção',
   remove_ocorrencia:'Removeu registro', restaura_ocorrencia:'Restaurou registro',
   anexa_foto:'Anexou foto', ve_foto:'Abriu uma foto', remove_foto:'Removeu foto',
   visibilidade_foto:'Mudou a exibição de uma imagem',
@@ -575,9 +576,54 @@ async function salvarOcorrencia(eu, d){
 
        Não é podeCorrigir de propósito: dar ciência também é uma escrita, e vem de
        quem não é a autora. */
-    const { quemVe } = await regras();
-    if(!quemVe(eu, existe.dados || {}))
+    const { quemVe, devolucaoAberta, semDevolucao } = await regras();
+    const antes = existe.dados || {};
+    if(!quemVe(eu, antes))
       throw new ErroApi('Você não pode alterar este registro.', 'permissao', 403);
+
+    /* Identidade não se reescreve numa correção. O cliente manda o registro
+       inteiro, e até agora o servidor gravava o que chegasse: um cliente que
+       omitisse `autorLogin` apagava a autoria do registro — foi o que apareceu nos
+       testes, com um registro ficando sem autor nenhum depois de uma edição.
+
+       Para a devolução isso é central, e não detalhe: `autorLogin` é quem recebe o
+       registro de volta e quem reconquista o direito de corrigi-lo. Sem autor, a
+       devolução não tem destino.
+
+       `removido` pela mesma razão: quem remove é uma ação própria, com motivo e
+       auditoria, e uma edição comum não pode desfazê-la de lado. */
+    oc.autorLogin = antes.autorLogin;
+    oc.autor      = antes.autor;
+    oc.autorPapel = antes.autorPapel;
+    if(antes.criadoEm) oc.criadoEm = antes.criadoEm;
+    if(antes.removido) oc.removido = antes.removido; else delete oc.removido;
+
+    /* Devolução é estado de documento, e estado de documento não se aceita do
+       cliente — pela mesma razão que a autoria e a cadeia de um registro novo são
+       do servidor. Um cliente que mandasse `devolucao` inventaria uma devolução que
+       ninguém pediu; um que a omitisse apagaria o motivo que a gestão escreveu.
+
+       Quem corrige um registro devolvido encerra a devolução: a marca sai, o elo que
+       estava em `volta` volta a aguardar, e quem pediu o ajuste vê o que mudou.
+       Antes disto a marca não saía nunca — `status` sobrevivia à correção e o
+       registro ficava "Requer complemento" depois de complementado. */
+    if(devolucaoAberta(antes)){
+      const iv = (antes.chain || []).findIndex(c => c && c.st === 'volta');
+      oc.chain = (oc.chain || []).map((c, k) => k === iv ? { ...c, st:'volta' } : c);
+      oc.devolucao = antes.devolucao;
+      oc.status = antes.status;
+      if(eu.login === antes.autorLogin){
+        /* `delete` à parte: semDevolucao devolve um registro NOVO sem a chave, e
+           Object.assign copia o que existe — não apaga o que ficou para trás. */
+        Object.assign(oc, semDevolucao(oc));
+        delete oc.devolucao;
+      }
+    } else {
+      delete oc.devolucao;
+      /* Registro antigo marcado pela devolução que não guardava motivo: a correção
+         é o que finalmente limpa a marca. */
+      if(oc.status === 'devolvido' || oc.status === 'complemento') oc.status = 'aguarda_miss';
+    }
     await consultar('UPDATE ocorrencias SET dados=$1 WHERE id=$2', [oc, oc.id]);
   } else {
     /* Registro novo: a autoria e a cadeia são do servidor, não do que chegou. A
@@ -620,6 +666,39 @@ async function salvarOcorrencia(eu, d){
     await registrar(eu.login, 'confirma_citacao',
       `${oc.id} "${m.forma}" = ${m.kid || 'não é criança'}`);
   return oc;
+}
+
+/** Devolve o registro a quem o escreveu, dizendo o que precisa ser ajustado.
+
+    O motivo é obrigatório, como no de remoção e pelo mesmo motivo: devolver sem
+    dizer por quê deixa quem registrou adivinhando o que a gestão quis. Antes nem
+    campo havia — a tela escrevia `status` e mais nada, e o texto que a gestão
+    tivesse digitado na caixa de parecer era descartado em silêncio.
+
+    Ação própria, e não um `salvarOcorrencia` com outro conteúdo, por duas razões: a
+    regra do motivo precisa valer no servidor, e a auditoria precisa distinguir
+    devolver um documento de corrigir uma vírgula — as duas apareciam como
+    "Editou registro". */
+async function devolverOcorrencia(eu, d){
+  const motivo = String((d || {}).motivo || '').trim();
+  const { MOTIVO_MIN, podeDevolver, comDevolucao } = await regras();
+  if(motivo.length < MOTIVO_MIN)
+    throw new ErroApi('Diga o que precisa ser ajustado.', 'sem_motivo', 422);
+
+  const linha = await uma('SELECT dados FROM ocorrencias WHERE id=$1', [(d || {}).id]);
+  if(!linha) throw new ErroApi('Registro não encontrado.', 'inexistente', 404);
+
+  /* Quem devolve é quem está com o registro na mão agora. Ser da gestão não basta:
+     devolver um registro que ainda não chegou à sua vez, ou que já passou, seria
+     mexer na fila de outra pessoa. */
+  const oc = linha.dados || {};
+  if(!podeDevolver(eu, oc))
+    throw new ErroApi('Este registro não está aguardando a sua ciência.', 'nao_e_sua_vez', 409);
+
+  const novo = comDevolucao(oc, { motivo, porLogin: eu.login, porNome: eu.nome });
+  await consultar('UPDATE ocorrencias SET dados=$1 WHERE id=$2', [novo, novo.id]);
+  await registrar(eu.login, 'devolve_ocorrencia', novo.id + ' — ' + motivo);
+  return novo;
 }
 
 /** Tira o registro de vista sem tirá-lo do banco.
@@ -751,6 +830,7 @@ async function despachar(acao, dados, req, res){
     case 'ajustarAnexo':     return ajustarAnexo(await A.exigeSessao(req), dados);
     case 'salvarAluno':      return salvarAluno(await A.exigeSessao(req), dados);
     case 'removerAluno':     return removerAluno(await A.exigeGestao(req), dados);
+    case 'devolverOcorrencia':  return devolverOcorrencia(await A.exigeSessao(req), dados);
     case 'removerOcorrencia':   return removerOcorrencia(await A.exigeGestao(req), dados);
     case 'restaurarOcorrencia': return restaurarOcorrencia(await A.exigeGestao(req), dados);
     case 'ocorrenciasRemovidas':return ocorrenciasRemovidas(await A.exigeGestao(req));

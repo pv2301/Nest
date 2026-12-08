@@ -47,6 +47,56 @@ t('a autora NÃO corrige depois',       !R.podeCorrigir(AUTORA, depois));
 t('a gestão corrige sempre',           R.podeCorrigir(GESTAO, depois));
 t('quem não é autora não corrige',     !R.podeCorrigir(DA_VEZ, oc()));
 
+console.log('\n=== Devolução para correção ===');
+
+/* A devolução chegou porque o fluxo não existia de verdade: a tela marcava um
+   status, ninguém lia, a edição não reabria e o motivo era descartado. Estas
+   asserções fixam as quatro decisões que sustentam o fluxo. */
+const naGestao = () => {
+  const o = oc();
+  o.chain[0].st = 'ok'; o.chain[1].st = 'ok'; o.chain[2].st = 'now';
+  return o;
+};
+
+t('só devolve quem está com o registro na mão',
+  R.podeDevolver(GESTAO, naGestao()));
+t('quem já passou a vez não devolve',  !R.podeDevolver(DA_VEZ, naGestao()));
+t('a autora não devolve para si mesma', !R.podeDevolver(AUTORA, naGestao()));
+
+const devolvido = R.comDevolucao(naGestao(),
+  { motivo:'Falta o local', porLogin:'tallita.lima', porNome:'Tallita Lima' });
+
+t('o elo de quem devolveu sai de aguardando', devolvido.chain[2].st === 'volta');
+t('e NÃO vira ciência dada',                  devolvido.chain[2].st !== 'ok',
+  'gravar ciência que ninguém deu falsifica o documento');
+t('some da fila de quem devolveu',   !R.aguardaCiencia(GESTAO, devolvido));
+t('mas continua visível para quem devolveu', R.quemVe(GESTAO, devolvido));
+t('o motivo fica gravado',  devolvido.devolucao.motivo === 'Falta o local');
+t('com quem e quando',      !!devolvido.devolucao.porNome && !!devolvido.devolucao.em);
+t('não devolve duas vezes', !R.podeDevolver(GESTAO, devolvido));
+
+t('A AUTORA VOLTA A CORRIGIR, mesmo com ciência dada',
+  R.podeCorrigir(AUTORA, devolvido),
+  'era o defeito central: a gestão devolvia e a autora via "travado pela ciência"');
+t('e só ela — outra Miss não',  !R.podeCorrigir(DA_VEZ, devolvido));
+
+const corrigido = R.semDevolucao(devolvido);
+t('a correção tira a marca',        !R.devolucaoAberta(corrigido));
+t('o elo volta a aguardar',         corrigido.chain[2].st === 'now');
+t('e quem pediu o ajuste o vê de novo na fila', R.aguardaCiencia(GESTAO, corrigido));
+t('a autora fica travada outra vez', !R.podeCorrigir(AUTORA, corrigido),
+  'a janela dura o que a devolução durar');
+
+/* Uma Miss que devolve antes da própria ciência: sem o `volta` em quemVe ela
+   perderia o registro de vista logo depois de devolvê-lo. */
+const missDevolveu = R.comDevolucao(oc(),
+  { motivo:'Falta descrever', porLogin:'carolina.mendes', porNome:'Carolina Mendes' });
+t('a Miss que devolveu continua vendo o registro', R.quemVe(DA_VEZ, missDevolveu));
+t('e a Miss na fila continua sem ver',             !R.quemVe(NA_FILA, missDevolveu));
+
+t('nenhuma das duas muda o registro que recebe',
+  naGestao().chain[2].st === 'now' && !('devolucao' in naGestao()));
+
 console.log('\n=== Para quem sobe ===');
 const miss = t2 => ({ nome:'Miss ' + t2, login:'m.' + t2.toLowerCase() });
 let d = R.montarDestinos({ papelAutor:'miss', turmaAutor:'Verde',

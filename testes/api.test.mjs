@@ -324,6 +324,96 @@ t('passada a vez, ela passa a receber', r.ok && r.dados.some(o => o.id === '9003
 r = await chamar('salvarOcorrencia', { ocorrencia: { ...ocFila, desc:'agora pode',
   chain:[ { ...cadeia[0], st:'ok' }, { ...cadeia[1], st:'now' }, cadeia[2] ] } });
 t('e passa a poder escrever nele', r.ok === true, JSON.stringify(r));
+/* A autoria também não se reescreve numa correção. O cliente acabou de mandar o
+   registro SEM `autorLogin` — era assim que a autoria sumia, e um registro sem autor
+   é um registro que a devolução não tem para onde devolver. */
+t('a autoria sobrevive a uma edição que a omite',
+  (r.dados || {}).autorLogin === 'elisa.prado', JSON.stringify((r.dados || {}).autorLogin));
+
+console.log('\n=== Devolver para correção ===');
+
+/* A devolução existia só como uma marca na tela: sem motivo, sem reabrir a edição,
+   sem sair da fila de quem devolveu e sem aparecer na auditoria. Aqui o que importa
+   é o que o SERVIDOR garante — o cliente manda o registro inteiro, e estado de
+   documento não se aceita do cliente. */
+const pegar = async id => ((await chamar('ocorrencias')).dados || []).find(o => o.id === id);
+
+/* 9003 está com a Miss da turma Azul (bianca.rocha); a Verde já deu ciência. */
+cookieAtual = cookieAzul;
+r = await chamar('devolverOcorrencia', { id:'9003' });
+t('devolver sem motivo é recusado', r.ok === false && r.codigo === 'sem_motivo',
+  JSON.stringify(r));
+t('e com o código 422',             r.http === 422, String(r.http));
+r = await chamar('devolverOcorrencia', { id:'9003', motivo:'ruim' });
+t('motivo curto demais também',     r.ok === false && r.codigo === 'sem_motivo');
+r = await chamar('devolverOcorrencia', { id:'9003', motivo:'        ' });
+t('só espaço em branco também',     r.ok === false && r.codigo === 'sem_motivo');
+
+cookieAtual = '';
+await chamar('entrar', { login:'carolina.mendes', chave:CHAVE_M });
+r = await chamar('devolverOcorrencia', { id:'9003', motivo:'quero mexer na fila alheia' });
+t('quem já passou a vez NÃO devolve',
+  r.ok === false && r.codigo === 'nao_e_sua_vez', JSON.stringify(r));
+
+cookieAtual = cookieAzul;
+const MOTIVO = 'Falta dizer onde a criança estava quando caiu.';
+r = await chamar('devolverOcorrencia', { id:'9003', motivo: MOTIVO });
+t('quem está com o registro devolve', r.ok === true, JSON.stringify(r));
+let dev = r.dados || {};
+t('o motivo fica gravado',   (dev.devolucao || {}).motivo === MOTIVO);
+t('com quem devolveu',       (dev.devolucao || {}).porLogin === 'bianca.rocha');
+t('o elo sai de aguardando', (dev.chain || [])[1] && dev.chain[1].st === 'volta');
+t('e NÃO vira ciência dada', (dev.chain || [])[1] && dev.chain[1].st !== 'ok');
+
+r = await chamar('devolverOcorrencia', { id:'9003', motivo:'de novo, agora não vale' });
+t('não dá para devolver duas vezes', r.ok === false && r.codigo === 'nao_e_sua_vez');
+
+t('quem devolveu continua vendo o registro', !!(await pegar('9003')),
+  'sem isto a Miss devolveria e perderia o registro de vista');
+
+/* A gestão mexe no registro devolvido sem mandar a devolução de volta: o servidor
+   não pode deixar o motivo sumir por omissão do cliente. */
+cookieAtual = cookieGestao;
+const semMotivo = { ...(await pegar('9003')) };
+delete semMotivo.devolucao;
+r = await chamar('salvarOcorrencia', { ocorrencia: semMotivo });
+t('cliente que omite a devolução não a apaga',
+  ((r.dados || {}).devolucao || {}).motivo === MOTIVO, JSON.stringify((r.dados || {}).devolucao));
+
+/* Agora a autora corrige. Ela manda o registro como está, com a devolução dentro:
+   quem encerra é o servidor. */
+cookieAtual = '';
+r = await chamar('entrar', { login:'elisa.prado', chave:CHAVE_A });
+t('a autora entra para corrigir', r.ok === true, JSON.stringify(r));
+r = await chamar('salvarOcorrencia', {
+  ocorrencia: { ...(await pegar('9003')), desc:'Caiu sozinha na área de areia do pátio, sem lesão.' } });
+t('a autora corrige o registro devolvido', r.ok === true, JSON.stringify(r));
+const corr = r.dados || {};
+t('a marca sai',            !corr.devolucao, JSON.stringify(corr.devolucao));
+t('o elo volta a aguardar', (corr.chain || [])[1] && corr.chain[1].st === 'now');
+t('e o estado volta a aguardar ciência', corr.status === 'aguarda_miss', corr.status);
+
+cookieAtual = cookieAzul;
+t('quem pediu o ajuste recebe o registro de volta na fila', !!(await pegar('9003')));
+
+/* E um cliente não inventa uma devolução que ninguém pediu. */
+cookieAtual = cookieGestao;
+r = await chamar('salvarOcorrencia', { ocorrencia: { ...(await pegar('9003')),
+  devolucao:{ motivo:'inventado pelo cliente', porLogin:'ninguem' } } });
+t('cliente não cria devolução por salvarOcorrencia', !(r.dados || {}).devolucao,
+  JSON.stringify((r.dados || {}).devolucao));
+
+cookieAtual = cookieGestao;
+r = await chamar('auditoria', { limite:60 });
+const linhasDev = ((r.dados || {}).linhas || []).filter(l => l.acao === 'devolve_ocorrencia');
+t('a devolução aparece na auditoria por si', linhasDev.length === 1,
+  JSON.stringify(((r.dados || {}).linhas || []).slice(0, 5).map(l => l.acao)));
+t('com o motivo junto, e não só "Editou registro"',
+  linhasDev[0] && String(linhasDev[0].detalhe || '').includes(MOTIVO),
+  JSON.stringify(linhasDev[0]));
+t('e com rótulo legível',
+  linhasDev[0] && /devolveu registro/i.test(linhasDev[0].rotulo || ''),
+  JSON.stringify(linhasDev[0] && linhasDev[0].rotulo));
 
 console.log('\n=== Recuperar a senha sem a gestão ===');
 /* A tela de login dizia "Fale com a gestão", e numa sexta à noite isso trancava a

@@ -9,7 +9,7 @@
 
 import { CONFIG } from '../../config.js';
 import { tituloNome } from './nomes.mjs';
-import { RETENCAO_FOTO_DIAS } from './regras.mjs';
+import { RETENCAO_FOTO_DIAS, MOTIVO_MIN, comDevolucao } from './regras.mjs';
 import { derivarChave, resumoLocal, carimbo, iniciais, primeiroNome,
          novoCodigoRecuperacao, normalizaCodigo } from './util.js';
 import { DEMO_CONTAS, DEMO_OCORRENCIAS, SEMENTE_ALUNOS, SEMENTE_TURMAS } from './demonstracao.js';
@@ -384,6 +384,24 @@ export const Store = {
       if(mudou) LS.gravar(K.ocs, ocs);
     }
     LS.gravar(K.alunos, LS.ler(K.alunos, []).filter(x => x.id !== id));
+  },
+
+  /* ---------- devolução para correção ----------
+     Ação própria, e não um salvarOcorrencia disfarçado: o motivo é obrigatório, e
+     quem o cobra com API é o servidor — a auditoria também precisa distinguir uma
+     devolução de uma edição qualquer. No modo local não há servidor, então a regra
+     é cobrada aqui, com o mesmo mínimo e a mesma função de decisão. */
+  async devolverOcorrencia(id, motivo, quem){
+    if(temApi()) return await api('devolverOcorrencia', { id, motivo });
+    if(String(motivo || '').trim().length < MOTIVO_MIN)
+      throw new ErroStore('Diga o que precisa ser ajustado.', 'sem_motivo');
+    const ocs = LS.ler(K.ocs, []);
+    const i = ocs.findIndex(x => x.id === id);
+    if(i < 0) throw new ErroStore('Registro não encontrado.', 'inexistente');
+    ocs[i] = comDevolucao(ocs[i], { motivo, porLogin:(quem || {}).login || '',
+                                    porNome:(quem || {}).nome || '(este aparelho)' });
+    LS.gravar(K.ocs, ocs);
+    return ocs[i];
   },
 
   /* ---------- registros removidos ----------
