@@ -125,8 +125,17 @@ app.pedirDevolucao = id => {
 };
 app.fecharDevolucao = () => { S.devolucao = null; render(); };
 app.motivoDevolucaoPronto = m => { S.devolucao.motivo = m; S.devolucao.erro = ''; render(); };
-/* Sem render: redesenhar a cada tecla tiraria o foco do campo. */
-app.motivoDevolucaoDigitado = v => { S.devolucao.motivo = v; };
+/* Sem render: redesenhar a cada tecla tiraria o foco do campo. Por isso o aviso de
+   erro sai à mão daqui — senão ele continuaria dizendo "escreva o que precisa ser
+   ajustado" enquanto a pessoa escreve exatamente isso, até o próximo redesenho. */
+app.motivoDevolucaoDigitado = v => {
+  S.devolucao.motivo = v;
+  if(S.devolucao.erro && v.trim()){
+    S.devolucao.erro = '';
+    const aviso = document.querySelector('#dev-motivo ~ .erromsg');
+    if(aviso) aviso.remove();
+  }
+};
 
 app.confirmarDevolucao = async () => {
   const r = S.devolucao; if(!r) return;

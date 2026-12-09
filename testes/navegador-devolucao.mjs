@@ -186,6 +186,11 @@ async function criarMiss(p, nome, login, senha, turma){
  console.log('\n=== Devolver com o motivo ===');
  const MOTIVO = 'Falta dizer em que parte do pátio aconteceu.';
  await p.fill('#dev-motivo', MOTIVO); await p.waitForTimeout(300);
+ /* Digitar não redesenha a tela, de propósito — redesenhar tiraria o foco do campo.
+    Então o aviso de erro precisa sair à mão, senão continua cobrando o motivo
+    enquanto a pessoa escreve exatamente o motivo. */
+ ok('o erro some assim que a pessoa escreve',
+    !/Escreva o que precisa ser ajustado/.test(await texto(p)), (await texto(p)).slice(-300));
  await p.evaluate(() => app.confirmarDevolucao()); await p.waitForTimeout(2800);
 
  ok('volta para a fila de ciência depois de devolver', (await tela(p)) === 'ciencia',
@@ -209,6 +214,9 @@ async function criarMiss(p, nome, login, senha, turma){
     await p.locator('.tabbar').innerText().then(x => x.replace(/\n/g, ' · ')));
  ok('o início tem a seção do que voltou para ela',
     /devolvido para a sua correção/i.test(await texto(p)), (await texto(p)).slice(0, 400));
+ ok('e o registro aparece uma vez só, não repetido em Meus registros',
+    (await p.locator('#view .item:has-text("Mordida")').count()) === 1,
+    (await texto(p)).slice(0, 500));
 
  await p.evaluate(i => app.abrirOc(i), ocId); await p.waitForTimeout(1200);
  ok('o registro aberto mostra o motivo', (await texto(p)).includes(MOTIVO),
