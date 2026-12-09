@@ -1,10 +1,11 @@
 /* O registro aberto: a ocorrência inteira, a foto, e as ações de quem a recebe —
-   dar ciência, pedir complemento, mudar a gravidade, marcar a comunicação. */
+   dar ciência, devolver para correção, mudar a gravidade. */
 
-import { S, app, registrarTela, ir, rodape, otimista, filaDe, aluno,
+import { S, app, registrarTela, ir, render, rodape, toast, otimista, filaDe, aluno,
          voltarPara } from './core.js';
 import { Store } from './store.js';
-import { podeCorrigir, RETENCAO_FOTO_DIAS } from './regras.mjs';
+import { podeCorrigir, podeDevolver, devolucaoAberta, MOTIVO_MIN,
+         RETENCAO_FOTO_DIAS } from './regras.mjs';
 import { esc, quandoLegivel, soData, iniciais, ICON, svgIc } from './util.js';
 import { CONFIG } from '../../config.js';
 import { SEVL } from './vocabulario.js';
@@ -62,6 +63,106 @@ function blocoAnexos(o){
   </div></div>`;
 }
 
+/* ------------------------------------------------------------- devolução */
+
+/* Motivos prontos para o toque único. A caixa continua aberta: estes cobrem o
+   comum, e o que não é comum é justamente o que precisa ser escrito. */
+const MOTIVOS_DEVOLUCAO = ['Falta descrever o ocorrido', 'A gravidade não confere',
+  'Falta uma criança envolvida', 'Falta o local', 'A imagem não está legível'];
+
+/** O aviso de que o registro voltou, com quem devolveu, quando e o que pediu.
+
+    Aparece para quem abrir o registro, não só para a autora: quem devolveu precisa
+    ver o próprio pedido, e a gestão precisa saber por que o registro parou.
+
+    O botão de corrigir vem dentro: avisar e deixar a pessoa procurar na tela o que
+    fazer é metade do aviso. */
+function avisoDevolucao(o){
+  if(!devolucaoAberta(o)) return '';
+  const d = o.devolucao;
+  const eu = podeCorrigir(S.conta, o);
+  return `<div class="notice volta" id="aviso-devolucao"><span class="ic">&#8617;</span><div class="grow">
+    <b>Devolvido para correção</b>
+    <p class="fs12" style="margin:4px 0 0">${esc(d.porNome || 'A gestão')} devolveu
+      ${esc(quandoLegivel(d.em))} e pediu:</p>
+    <p class="fs13" style="margin:6px 0 0;padding:8px 10px;background:var(--surface);border-radius:9px;color:var(--fg)">${esc(d.motivo)}</p>
+    ${eu ? `<button class="btn sm" style="width:100%;margin-top:10px"
+      onclick="app.corrigirRegistro('${esc(o.id)}')">Corrigir registro</button>` : ''}
+  </div></div>`;
+}
+
+/** O pedido do motivo, no mesmo desenho do de remoção: cartão embutido, motivos
+    prontos, caixa aberta e o erro no lugar. */
+function dialogoDevolucao(o){
+  const r = S.devolucao;
+  return `<div class="card lift stack s8" style="border-color:var(--g3)">
+    <p class="sec-label" style="margin:0">Devolver o registro #${esc(o.id)}</p>
+    <p class="fs12 muted" style="margin:0">Volta para ${esc(String(o.autor).split(' ')[0])}
+      corrigir, com o que você escrever aqui. Sai da sua fila até a correção chegar.</p>
+    <div class="chips">${MOTIVOS_DEVOLUCAO.map(m => `<button class="chip sm"
+      aria-pressed="${r.motivo === m}" onclick="app.motivoDevolucaoPronto('${esc(m)}')">${esc(m)}</button>`).join('')}</div>
+    <div class="field">
+      <label for="dev-motivo">O que precisa ser ajustado</label>
+      <textarea class="input" id="dev-motivo" rows="3" spellcheck="true"
+        autocapitalize="sentences" oninput="app.motivoDevolucaoDigitado(this.value)">${esc(r.motivo || '')}</textarea>
+      ${r.erro ? `<p class="erromsg">${esc(r.erro)}</p>` : ''}
+    </div>
+    <div class="row" style="gap:8px">
+      <button class="btn ghost sm" style="flex:1" onclick="app.fecharDevolucao()">Cancelar</button>
+      <button class="btn sm" style="flex:1" ${r.enviando ? 'disabled' : ''}
+        onclick="app.confirmarDevolucao()">${r.enviando ? 'Devolvendo…' : 'Devolver'}</button>
+    </div>
+  </div>`;
+}
+
+app.pedirDevolucao = id => {
+  /* A caixa de parecer fica logo acima do botão, e quem já escreveu ali o que
+     precisa de ajuste não deve ter de escrever outra vez — era justamente por ali
+     que o texto se perdia antes. */
+  const par = (document.getElementById('d-par') || {}).value || '';
+  S.devolucao = { id, motivo: par.trim() };
+  render();
+};
+app.fecharDevolucao = () => { S.devolucao = null; render(); };
+app.motivoDevolucaoPronto = m => { S.devolucao.motivo = m; S.devolucao.erro = ''; render(); };
+/* Sem render: redesenhar a cada tecla tiraria o foco do campo. Por isso o aviso de
+   erro sai à mão daqui — senão ele continuaria dizendo "escreva o que precisa ser
+   ajustado" enquanto a pessoa escreve exatamente isso, até o próximo redesenho. */
+app.motivoDevolucaoDigitado = v => {
+  S.devolucao.motivo = v;
+  if(S.devolucao.erro && v.trim()){
+    S.devolucao.erro = '';
+    const aviso = document.querySelector('#dev-motivo ~ .erromsg');
+    if(aviso) aviso.remove();
+  }
+};
+
+app.confirmarDevolucao = async () => {
+  const r = S.devolucao; if(!r) return;
+  const campo = document.getElementById('dev-motivo');
+  const motivo = String((campo && campo.value) || r.motivo || '').trim();
+  /* A mesma regra que o servidor cobra, cobrada aqui antes da viagem. Quem manda
+     na regra é o servidor: este teste só poupa a ida. */
+  if(motivo.length < MOTIVO_MIN){
+    r.erro = 'Escreva o que precisa ser ajustado — é o que a pessoa vai ler.';
+    r.motivo = motivo;
+    return render();
+  }
+  r.enviando = true; render();
+  try {
+    const novo = await Store.devolverOcorrencia(r.id, motivo, S.conta);
+    const i = S.ocs.findIndex(x => x.id === r.id);
+    if(i >= 0) S.ocs[i] = novo;
+    S.devolucao = null; S.detalhe = null;
+    voltarPara('ciencia');
+    toast('Devolvido a ' + String(novo.autor || '').split(' ')[0] + ' para correção');
+  } catch(e){
+    r.enviando = false;
+    r.erro = e.message;
+    render();
+  }
+};
+
 /* ---------------------------------------------------------------- detalhe */
 
 registrarTela('detalhe', () => {
@@ -79,6 +180,8 @@ registrarTela('detalhe', () => {
         : ' · informada por ' + esc((o.informante && o.informante.nome) || 'terceiros') + ((o.informante && o.informante.canal) ? ' (' + esc(o.informante.canal) + ')' : '')}</p>
     </div>
 
+    ${avisoDevolucao(o)}
+
     <div><p class="sec-label">Crianças envolvidas</p><div class="stack s8">
       ${(o.envolvidos || []).map(e => `<div class="card flat">
         <div class="row" style="margin-bottom:6px"><span class="avatar sm">${esc(iniciais(aluno(e.kid).nome))}</span>
@@ -95,10 +198,11 @@ registrarTela('detalhe', () => {
 
     <div><p class="sec-label">Cadeia de ciência</p><div class="chain">
       ${(o.chain || []).map((c, i) => `<div class="node ${c.st}">
-        <div class="gut"><div class="dot ${c.st === 'ok' ? 'ok' : c.st === 'now' ? 'now' : ''}">${c.st === 'ok' ? '&check;' : i+1}</div>${i < o.chain.length-1 ? `<div class="line ${c.st === 'ok' ? 'done' : ''}"></div>` : ''}</div>
+        <div class="gut"><div class="dot ${c.st === 'ok' ? 'ok' : c.st === 'now' ? 'now' : c.st === 'volta' ? 'volta' : ''}">${c.st === 'ok' ? '&check;' : i+1}</div>${i < o.chain.length-1 ? `<div class="line ${c.st === 'ok' ? 'done' : ''}"></div>` : ''}</div>
         <div class="body"><b class="fs13">${esc(c.nivel)}</b>
           <div class="fs11 muted">${c.st === 'ok'
             ? 'Ciência em ' + esc(c.quandoISO ? quandoLegivel(c.quandoISO) : c.quando)
+            : c.st === 'volta' ? 'Devolveu para correção'
             : c.st === 'now' ? 'Aguardando' : 'Na fila'}</div>
           ${c.parecer ? `<p class="fs12" style="margin:6px 0 0;padding:8px 10px;background:var(--surface-2);border-radius:9px">${esc(c.parecer)}</p>` : ''}
         </div></div>`).join('')}</div></div>
@@ -108,8 +212,9 @@ registrarTela('detalhe', () => {
     <button class="btn soft" onclick="app.abrirFicha('${esc(o.id)}')">
       ${svgIc(ICON.exportar).replace('<svg','<svg width="17" height="17"')} Gerar relatório</button>
 
-    ${podeCorrigir(S.conta, o) ? `<button class="btn ghost" onclick="app.corrigirRegistro('${esc(o.id)}')">Corrigir registro</button>`
-      : (o.autorLogin === u.login
+    ${podeCorrigir(S.conta, o) && !devolucaoAberta(o)
+      ? `<button class="btn ghost" onclick="app.corrigirRegistro('${esc(o.id)}')">Corrigir registro</button>`
+      : (o.autorLogin === u.login && !devolucaoAberta(o)
         ? `<p class="fs11 muted center" style="margin:0">Registro travado pela ciência.</p>` : '')}
 
     ${souDestino ? `<div class="card lift stack s8" style="border-color:var(--accent-text)">
@@ -128,8 +233,10 @@ registrarTela('detalhe', () => {
       <div class="field"><label for="d-par">Parecer ou orientação (opcional)</label>
         <textarea class="input" id="d-par" style="min-height:66px" placeholder="Volta visível para quem registrou." spellcheck="true" autocorrect="on" autocapitalize="sentences"></textarea></div>
       <button class="btn" onclick="app.darCiencia('${esc(o.id)}')">&check; Dar ciência</button>
-      <button class="btn ghost" onclick="app.pedirComplemento('${esc(o.id)}')">Pedir complemento</button>
+      ${podeDevolver(u, o) ? `<button class="btn ghost" onclick="app.pedirDevolucao('${esc(o.id)}')">Devolver para correção</button>` : ''}
     </div>` : ''}
+
+    ${S.devolucao && S.devolucao.id === o.id ? dialogoDevolucao(o) : ''}
 
     ${u.papel === 'gestao' ? (S.remocao && S.remocao.id === o.id
       ? dialogoRemocao()
@@ -175,12 +282,6 @@ app.darCiencia = id => {
   }
   salvar(o, prox >= 0 ? 'Ciência registrada. Segue para ' + o.chain[prox].nivel.split(' (')[0]
     : 'Ciência registrada. ' + (u.papel === 'gestao' ? 'Registro em acompanhamento' : 'Registro concluído'), 'ciencia');
-};
-
-app.pedirComplemento = id => {
-  const o = S.ocs.find(x => x.id === id); if(!o) return;
-  o.status = 'complemento';
-  salvar(o, 'Devolvido a ' + String(o.autor).split(' ')[0] + ' · edição reaberta', 'ciencia');
 };
 
 /* A marca fica na imagem, no banco, e não no JSON do registro: é lá que o expurgo

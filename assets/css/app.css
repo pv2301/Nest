@@ -234,6 +234,9 @@ textarea.input{min-height:96px;resize:vertical;line-height:1.55;font-size:14.5px
 .pill.wait{background:var(--g2-soft);color:var(--g2);border-color:transparent}
 .pill.done{background:var(--accent-soft);color:var(--accent-text);border-color:transparent}
 .pill.follow{background:var(--g1-soft);color:var(--g1);border-color:transparent}
+/* Devolvido para correção: g3, e não o g4 da remoção. É pendência de quem
+   escreveu, não erro nem perda — e o vermelho da remoção diria outra coisa. */
+.pill.volta{background:var(--g3-soft);color:var(--g3);border-color:transparent}
 .pill.off{background:var(--g4-soft);color:var(--g4);border-color:transparent}
 
 .notice{display:flex;gap:9px;padding:13px 14px;border-radius:var(--r-sm);font-size:12.5px;line-height:1.45;align-items:flex-start}
@@ -241,6 +244,7 @@ textarea.input{min-height:96px;resize:vertical;line-height:1.55;font-size:14.5px
 .notice.info{background:var(--g2-soft);color:var(--g2)}
 .notice.calm{background:var(--accent-soft);color:var(--accent-text)}
 .notice.alert{background:var(--g4-soft);color:var(--g4)}
+.notice.volta{background:var(--g3-soft);color:var(--g3)}
 .notice b{font-weight:700}
 
 .item{display:block;width:100%;text-align:left;background:var(--surface);border:0;
@@ -267,6 +271,9 @@ textarea.input{min-height:96px;resize:vertical;line-height:1.55;font-size:14.5px
 .chain .dot.ok{background:var(--accent);border-color:var(--accent-text);color:var(--accent-ink)}
 .chain .dot.now{background:var(--g2-soft);border-color:var(--g2-mark);border-width:2.5px;color:var(--g2)}
 .chain .node.wait .dot{border-style:dashed}
+/* O elo de quem devolveu: parou de aguardar sem ter dado ciência, então não é o
+   preenchido do ok nem o pontilhado de quem ainda nem recebeu. */
+.chain .dot.volta{background:var(--g3-soft);border-color:var(--g3-mark);border-width:2.5px;color:var(--g3)}
 .chain .line{flex:1;width:0;border-left:1.5px solid var(--line);min-height:14px}
 .chain .line.done{border-left:2px solid var(--accent)}
 .chain .node.wait .line{border-left-style:dashed}

@@ -409,6 +409,7 @@ function fichaInterna(o, mapa){
           <td>${c.st === 'ok'
             ? (c.quandoISO ? 'Ciência em ' + esc(dataCompleta(c.quandoISO))
                : c.quando ? 'Ciência em ' + esc(c.quando) : 'Ciência dada')
+            : c.st === 'volta' ? 'Devolvido para correção'
             : 'Pendente'}</td>
           <td>${esc(comoSai(c.parecer, mapa) || '—')}</td>
         </tr>`).join('')}</tbody>

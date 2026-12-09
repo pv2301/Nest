@@ -41,22 +41,91 @@ export function aguardaCiencia(conta, o){
 
     A gestão vê tudo. A Miss vê o que escreveu, o que aguarda a ciência dela, e o que
     a turma dela já reconheceu. Não vê o que está na fila atrás de outra turma — vai
-    ver quando chegar a vez dela. */
+    ver quando chegar a vez dela.
+
+    `volta` conta junto com `ok`: quem devolve para correção sai da própria fila (é o
+    que tira o registro de "aguardando a sua ciência"), e sem esta linha sairia também
+    de vista — a Miss devolveria um registro e não conseguiria mais abri-lo para ver o
+    que respondeu. */
 export function quemVe(conta, o){
   if(!conta || !o) return false;
   if(conta.papel === 'gestao') return true;
   if(o.autorLogin === conta.login) return true;
   if(aguardaCiencia(conta, o)) return true;
   return conta.papel === 'miss' && !!conta.turma &&
-    (o.chain || []).some(c => c && String(c.nivel).includes(conta.turma) && c.st === 'ok');
+    (o.chain || []).some(c => c && String(c.nivel).includes(conta.turma) &&
+                              (c.st === 'ok' || c.st === 'volta'));
 }
 
-/** Quem corrige: a autora enquanto ninguém deu ciência, e a gestão sempre. */
+/** Há uma devolução esperando resposta neste registro? */
+export function devolucaoAberta(o){
+  return !!(o && o.devolucao && o.devolucao.motivo);
+}
+
+/** Quem corrige: a autora enquanto ninguém deu ciência, e a gestão sempre.
+
+    Mais a autora de um registro DEVOLVIDO, mesmo que já haja ciência dada. Sem esta
+    linha a devolução da gestão não servia para nada: um registro só chega à gestão
+    depois da ciência da Miss, então a trava acima já estava fechada, e quem registrou
+    recebia de volta um registro que não podia tocar. A tela dizia "edição reaberta" e
+    mostrava "Registro travado pela ciência".
+
+    A devolução é o que reabre, e fechar de novo é do servidor, ao receber a correção:
+    assim a janela dura exatamente o que precisa durar. */
 export function podeCorrigir(conta, o){
   if(!conta || !o) return false;
   if(conta.papel === 'gestao') return true;
   if(o.autorLogin !== conta.login) return false;
+  if(devolucaoAberta(o)) return true;
   return !(o.chain || []).some(c => c.st === 'ok');
+}
+
+/* ------------------------------------------------------------- devolução */
+
+/* Devolver um registro a quem o escreveu é decisão sobre um documento, então mora
+   aqui, inteira, e não em metade da tela mais metade do servidor. A tela desenha o
+   que estas funções decidem; o servidor grava o que elas devolvem. Era exatamente o
+   que faltava: a tela marcava `status` e mais nada, e o servidor nem sabia que uma
+   devolução tinha acontecido.
+
+   Nenhuma delas muda o registro que recebe: devolvem um novo, como o resto deste
+   arquivo devolve decisões. */
+
+/** Tamanho mínimo do motivo. O mesmo da remoção: quem devolve tem de dizer o que
+    precisa ser ajustado, senão quem corrige fica adivinhando. */
+export const MOTIVO_MIN = 5;
+
+/** Quem pode devolver: quem está com o registro na mão agora. Não basta ser da
+    gestão — devolver um registro que já saiu da sua vez seria mexer na fila de
+    outra pessoa. */
+export function podeDevolver(conta, o){
+  return aguardaCiencia(conta, o) && !devolucaoAberta(o);
+}
+
+/** O registro depois de devolvido.
+
+    O elo que aguardava vai para `volta`, e não para `ok`: `ok` é ciência dada, e
+    gravar ciência que ninguém deu seria falsificar o documento. Como `aguardaCiencia`
+    só procura `now`, o `volta` já tira o registro da fila de quem devolveu, que era
+    o terceiro defeito — o registro continuava em "Aguardando sua ciência" de quem
+    acabara de devolvê-lo. */
+export function comDevolucao(o, { motivo, porLogin, porNome, em }){
+  const i = (o.chain || []).findIndex(c => c && c.st === 'now');
+  const chain = (o.chain || []).map((c, k) => k === i ? { ...c, st:'volta' } : c);
+  return { ...o, chain, status:'devolvido',
+    devolucao: { motivo:String(motivo).trim(), porLogin, porNome,
+                 em: em || new Date().toISOString() } };
+}
+
+/** O registro depois que a correção chega: a devolução se encerra e o elo volta a
+    aguardar, para quem pediu o ajuste poder ver o que mudou. */
+export function semDevolucao(o){
+  if(!devolucaoAberta(o)) return o;
+  const i = (o.chain || []).findIndex(c => c && c.st === 'volta');
+  const chain = (o.chain || []).map((c, k) => k === i ? { ...c, st:'now' } : c);
+  const fora = { ...o, chain, status:'aguarda_miss' };
+  delete fora.devolucao;
+  return fora;
 }
 
 /* ---------------------------------------------------------------- cadeia */

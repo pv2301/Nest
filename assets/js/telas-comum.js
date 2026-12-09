@@ -6,6 +6,7 @@
 
 import { S, app, ir, aluno } from './core.js';
 import { esc, quandoLegivel } from './util.js';
+import { devolucaoAberta } from './regras.mjs';
 import { escolha } from './escolha.js';
 import { indiceDePessoas, resolverCitacoes, citacoesPendentes } from './citacoes.mjs';
 import { OUTRO, SEVL, catId } from './vocabulario.js';
@@ -65,7 +66,11 @@ function quandoDoisTextos(o, formatar = quandoLegivel){
 function statusPill(o){
   if(o.status === 'concluido')      return '<span class="pill done">&check; Concluído</span>';
   if(o.status === 'acompanhamento') return '<span class="pill follow">Em acompanhamento</span>';
-  if(o.status === 'complemento')    return '<span class="pill wait">Requer complemento</span>';
+  /* `complemento` é o nome antigo deste mesmo estado, de quando a devolução não
+     guardava motivo. Fica reconhecido para que um registro daquela época não apareça
+     sem etiqueta nenhuma. */
+  if(devolucaoAberta(o) || o.status === 'devolvido' || o.status === 'complemento')
+    return '<span class="pill volta">Devolvido para correção</span>';
   const n = (o.chain || []).find(c => c.st === 'now');
   return `<span class="pill wait">Aguarda ciência · ${esc(n ? n.nivel.split(' (')[0] : '—')}</span>`;
 }
